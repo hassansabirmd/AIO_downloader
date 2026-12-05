@@ -617,10 +617,12 @@ export class SheetLogger {
     const errors: string[] = [];
     if (cfg.csv) errors.push(await this.syncCsv(st, cfg, force));
     if (cfg.xlsx) errors.push(await this.syncXlsx(st, cfg, force));
-    await this.saveState(st);
     const error = errors.filter(Boolean).join(' ');
+    // Cleared before the state is saved: status() must not report "nothing pending" together
+    // with the error of the attempt before.
+    if (!error) this.lastError = '';
+    await this.saveState(st);
     if (error) this.fail(error);
-    else this.lastError = '';
   }
 
   /** Writes everything that is pending now. Lock errors do not reject; they show up in status(). */
