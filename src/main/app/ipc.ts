@@ -63,6 +63,7 @@ export function registerIpc(ctx: AppContext): void {
     pauseTasks: (ids) => manager.pause(ids),
     cancelTasks: (ids) => manager.cancel(ids),
     retryTasks: (ids) => manager.retry(ids),
+    editTasks: (ids, edit, opts) => manager.edit(ids, edit, opts),
     removeTasks: (ids, deleteFiles) => manager.remove(ids, deleteFiles),
     moveTasks: (ids, direction) => manager.move(ids, direction),
     startAll: () => manager.startAll(),

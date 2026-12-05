@@ -3,6 +3,7 @@ import * as crypto from 'node:crypto';
 import * as fs from 'node:fs';
 import * as net from 'node:net';
 import * as path from 'node:path';
+import { isHeaderName, TRANSPORT_HEADERS } from '@shared/headers';
 import type { ProbeInfo, Task } from '@shared/types';
 import { clamp, quoteArgs, sanitizeFileName, splitArgs } from '@shared/util';
 import { abortError, sleep } from '../../core/limiter';
@@ -417,8 +418,8 @@ export class Aria2Engine implements Engine {
       if (lower === 'user-agent') userAgent = value;
       else if (lower === 'referer') referer = value;
       else if (lower === 'cookie') headerCookie = value;
-      // aria2 sets Range itself for every segment.
-      else if (lower !== 'range') headers.set(lower, `${name}: ${value}`);
+      // aria2 sets Range and Host itself, cannot unpack a compressed body and manages its connections.
+      else if (lower !== 'range' && lower !== 'host' && lower !== 'accept-encoding' && !TRANSPORT_HEADERS.has(lower) && isHeaderName(name)) headers.set(lower, `${name}: ${value}`);
     }
     const profileCookie = r.profileId ? await this.services.cookies.header(r.profileId, task.url).catch(() => '') : '';
     const cookie = mergeCookies(profileCookie, headerCookie, oneLine(r.cookies || ''));

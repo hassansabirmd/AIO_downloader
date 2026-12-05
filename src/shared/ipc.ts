@@ -6,6 +6,7 @@ import type {
   BrowserProfile,
   CurlParseResult,
   DeepPartial,
+  EditOptions,
   GlobalStats,
   LogLine,
   MediaProbe,
@@ -23,6 +24,7 @@ import type {
   SitePreset,
   Task,
   TaskDetails,
+  TaskEdit,
   UpdateStatus,
 } from './types';
 
@@ -40,6 +42,8 @@ export interface Api {
   pauseTasks(ids: string[]): void;
   cancelTasks(ids: string[]): void;
   retryTasks(ids: string[]): void;
+  /** Changes the options of downloads in the list; returns the downloads that were changed. */
+  editTasks(ids: string[], edit: TaskEdit, opts: EditOptions): Task[];
   removeTasks(ids: string[], deleteFiles: boolean): void;
   moveTasks(ids: string[], direction: 'up' | 'down' | 'top' | 'bottom'): void;
   startAll(): void;

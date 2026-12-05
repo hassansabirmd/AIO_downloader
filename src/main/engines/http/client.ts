@@ -1,3 +1,4 @@
+import { isHeaderName, TRANSPORT_HEADERS } from '@shared/headers';
 import type { HttpTraceEntry, RequestOptions } from '@shared/types';
 import { abortError } from '../../core/limiter';
 import type { HttpResponse, Transport } from './transport';
@@ -130,10 +131,15 @@ export class HttpClient {
 
     const crossHost = !sameOrigin(url, this.originUrl);
     for (const h of r.headers) {
-      if (h.enabled === false || !h.name.trim()) continue;
-      const lower = h.name.trim().toLowerCase();
+      const name = h.name.trim();
+      if (h.enabled === false || !isHeaderName(name)) continue;
+      const lower = name.toLowerCase();
+      // Headers about one connection or one body are the transport's business (see TRANSPORT_HEADERS).
+      if (TRANSPORT_HEADERS.has(lower)) continue;
       if (crossHost && !r.forwardAuthOnRedirect && (lower === 'authorization' || lower === 'cookie')) continue;
-      set(h.name.trim(), h.value);
+      // A Host header belongs to the link it was written for, not to where a redirect leads.
+      if (crossHost && lower === 'host') continue;
+      set(name, h.value.replace(/[\r\n]+/g, ' ').trim());
     }
 
     const manual = crossHost && !r.forwardAuthOnRedirect ? '' : r.cookies;

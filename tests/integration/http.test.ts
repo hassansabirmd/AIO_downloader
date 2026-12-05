@@ -186,6 +186,38 @@ describe('built-in HTTP engine', () => {
     expect(echoed.headers['user-agent']).toBe('TestAgent/1.0');
   });
 
+  it('accepts a header set copied from a browser or an app', async () => {
+    h = makeHarness({ settings: { network: { splits: 4 } } });
+    const size = 2 * MB;
+    const host = new URL(server.url).host;
+    const pasted = [
+      ['Accept-Encoding', 'gzip'],
+      ['Connection', 'Keep-Alive'],
+      ['Host', host],
+      ['User-Agent', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)'],
+      // Left over from another request or protocol: sending these as typed would break the request.
+      ['Content-Length', '4096'],
+      ['Transfer-Encoding', 'chunked'],
+      ['Expect', '100-continue'],
+      [':authority', host],
+      ['X-Token', 'good'],
+    ].map(([name, value]) => ({ name, value, enabled: true }));
+    const [task] = h.manager.addTasks([{ kind: 'file', url: `${server.url}/file/copied.bin?size=${size}&seed=21&needheader=X-Token:good`, request: { headers: pasted } }], { start: true });
+    const done = await waitFor(h.manager, task.id, ['completed', 'failed']);
+    expect(done.error).toBe('');
+    expect(fileHash(done.outputs[0].savedTo)).toBe(sha256(content(size, 21)));
+    const ranged = server.requests.filter((r) => r.headers.range && r.headers.range !== 'bytes=0-0');
+    expect(ranged.length).toBeGreaterThanOrEqual(4);
+    for (const r of server.requests) {
+      expect(r.headers['accept-encoding']).toBe('gzip');
+      expect(r.headers['user-agent']).toBe('Mozilla/5.0 (Windows NT 10.0; Win64; x64)');
+      expect(r.headers.host).toBe(host);
+      expect(r.headers['content-length']).toBeUndefined();
+      expect(r.headers['transfer-encoding']).toBeUndefined();
+      expect(r.headers.expect).toBeUndefined();
+    }
+  });
+
   it('follows redirects and reports HTTP errors clearly', async () => {
     h = makeHarness();
     const target = `${server.url}/file/redirected.bin?size=5000&seed=14`;

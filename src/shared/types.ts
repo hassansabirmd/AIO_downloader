@@ -255,6 +255,31 @@ export interface AddOptions {
   start: boolean;
 }
 
+/**
+ * Changes to downloads that are already in the list. Only the fields that are present are replaced,
+ * so one edit can be applied to several downloads without overwriting what was not touched.
+ */
+export interface TaskEdit {
+  /** New link. Only used when a single download (not a group) is edited. */
+  url?: string;
+  /** Display name of a group; for a joined multi-part set also the name of the joined file. */
+  name?: string;
+  engine?: EngineId | 'auto';
+  request?: Partial<RequestOptions>;
+  file?: Partial<FileOptions>;
+  media?: Partial<MediaOptions>;
+  post?: Partial<PostOptions>;
+  saveDir?: string;
+  subDir?: string;
+}
+
+export interface EditOptions {
+  /** Discard what was downloaded so far and run every step again. */
+  restart?: boolean;
+  /** Start (or retry) the downloads once the changes are saved. */
+  start?: boolean;
+}
+
 export interface SegmentInfo {
   index: number;
   start: number;

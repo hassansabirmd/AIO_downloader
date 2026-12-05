@@ -12,6 +12,7 @@ import {
 } from '@shared/defaults';
 import type {
   AddOptions,
+  EditOptions,
   EngineId,
   GlobalStats,
   HashAlgo,
@@ -26,6 +27,7 @@ import type {
   StageState,
   Task,
   TaskDetails,
+  TaskEdit,
   TaskStatus,
 } from '@shared/types';
 import { deepMerge, fileNameFromUrl, quoteArgs, redactHeaders, sanitizeFileName, sanitizeRelDir, splitExt, uid } from '@shared/util';
@@ -101,6 +103,8 @@ export class DownloadManager extends EventEmitter {
   private readonly dirty = new Set<string>();
   private readonly batch = new Set<string>();
   private readonly probeQueue: string[] = [];
+  /** Tasks whose options are being changed right now; they must not be started meanwhile. */
+  private readonly editing = new Set<string>();
   private probing = 0;
   private gateOpen = true;
   private orderSeq = 1;
@@ -443,7 +447,7 @@ export class DownloadManager extends EventEmitter {
   /** Runs one pipeline stage unless it already completed in an earlier attempt. */
   private async stage(task: Task, id: StageId, fn: () => Promise<void>, optional = false): Promise<void> {
     const st = this.stageOf(task, id);
-    if (!st || st.status === 'done') return;
+    if (!st || st.status === 'done' || st.status === 'skipped') return;
     st.status = 'running';
     st.startedAt = Date.now();
     st.fraction = 0;
@@ -560,9 +564,15 @@ export class DownloadManager extends EventEmitter {
     this.touch(task, false);
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 120_000);
+    const asked = { url: task.url, request: task.request };
     try {
       const run = this.makeRun(task, controller.signal);
       const probe = await engine.probe(task, run);
+      if (task.url !== asked.url || task.request !== asked.request) {
+        // The link or the request was edited meanwhile: this answer is about the old one.
+        if (task.status === 'held') this.enqueueProbe(task.id);
+        return;
+      }
       task.probe = probe;
       if (probe.size >= 0) task.progress.total = probe.size;
       if (probe.ok) {
@@ -603,7 +613,7 @@ export class DownloadManager extends EventEmitter {
     if (running >= max) return;
     for (const task of this.list()) {
       if (running >= max) break;
-      if (task.kind === 'group' || task.status !== 'queued' || this.runtimes.has(task.id)) continue;
+      if (task.kind === 'group' || task.status !== 'queued' || this.runtimes.has(task.id) || this.editing.has(task.id)) continue;
       this.launch(task);
       running++;
     }
@@ -969,11 +979,14 @@ export class DownloadManager extends EventEmitter {
       this.stageProgress(task, 'store', (before + f * Math.max(1, out.size)) / totalSize, m || `${label} ${out.name}`);
 
     for (const out of task.outputs) {
-      if (out.savedTo || (mode === 'remote' && out.remote)) {
+      const saved = mode === 'remote' || !!out.savedTo;
+      const uploaded = mode === 'local' || !!out.remote;
+      if (saved && uploaded) {
         before += Math.max(1, out.size) * (mode === 'both' ? 2 : 1);
         continue;
       }
-      if (mode !== 'remote') {
+      if (saved && mode === 'both') before += Math.max(1, out.size);
+      if (!saved) {
         let dest = path.join(destRoot, sanitizeRelDir(out.dir), sanitizeFileName(out.name));
         let keepExisting = false;
         if (await exists(dest)) {
@@ -1055,7 +1068,8 @@ export class DownloadManager extends EventEmitter {
       else if (counts.canceled && !counts.held) status = 'canceled';
       else status = 'held';
 
-      if (allDone && hasOwnWork && group.status !== 'completed' && group.status !== 'failed' && group.status !== 'paused' && group.status !== 'canceled') {
+      const startable = group.status !== 'completed' && group.status !== 'failed' && group.status !== 'paused' && group.status !== 'canceled';
+      if (allDone && hasOwnWork && startable && !this.editing.has(group.id)) {
         // All parts are present: join / post-process them.
         this.launch(group);
         return;
@@ -1225,6 +1239,229 @@ export class DownloadManager extends EventEmitter {
     }
     this.afterBulk(ids);
   }
+
+  // ------------------------------------------------------------------ editing
+
+  /**
+   * Changes the options of downloads that are already in the list. Only the fields present in `edit`
+   * are replaced. A download that is running is stopped first and continues with the new options.
+   * Steps that already finished are kept, the data downloaded so far included, unless `restart` is
+   * set or the download engine changes.
+   */
+  async edit(ids: string[], edit: TaskEdit, opts: EditOptions = {}): Promise<Task[]> {
+    const picked = [...new Set(ids)].map((id) => this.tasks.get(id)).filter((t): t is Task => !!t);
+    const roots = picked.filter((t) => t.status !== 'completed');
+    if (!roots.length) throw new Error('A finished download cannot be changed. Add the link again to download it with other options.');
+    if (edit.url !== undefined && roots.length === 1 && roots[0].kind !== 'group' && !edit.url.trim()) throw new Error('The link must not be empty');
+
+    const rootIds = roots.map((t) => t.id);
+    const targets = this.expand(rootIds);
+    const resume = new Set<string>();
+    for (const t of targets) this.editing.add(t.id);
+    try {
+      // Stop what is running. A part may finish in the meantime and start the join, hence the loop.
+      for (;;) {
+        for (const t of targets) if (this.runtimes.has(t.id) || (t.status === 'queued' && t.kind !== 'group')) resume.add(t.id);
+        const live = targets.filter((t) => this.runtimes.has(t.id));
+        if (!live.length) break;
+        const waits: Promise<void>[] = [];
+        for (const t of live) {
+          const rt = this.runtimes.get(t.id)!;
+          if (!rt.controller.signal.aborted) {
+            rt.intent = 'pause';
+            rt.controller.abort();
+          }
+          waits.push(rt.promise);
+        }
+        await Promise.allSettled(waits);
+      }
+
+      const selected = new Set(rootIds);
+      for (const root of roots) {
+        // A member that was picked together with its group is changed through the group.
+        if (root.parentId && selected.has(root.parentId)) continue;
+        if (root.status === 'completed') continue;
+        if (root.kind === 'group') await this.editGroup(root, edit, !!opts.restart);
+        else await this.applyEdit(root, edit, !!opts.restart, roots.length === 1);
+      }
+    } finally {
+      for (const t of targets) this.editing.delete(t.id);
+    }
+
+    const changed = this.expand(rootIds);
+    for (const t of changed) {
+      if (t.kind === 'group' || t.status === 'completed') continue;
+      if (resume.has(t.id)) {
+        t.status = 'queued';
+        t.error = '';
+        this.batch.add(t.id);
+        this.touch(t);
+      } else if (t.status === 'held' && !t.probe && !t.probing && !opts.start) this.enqueueProbe(t.id);
+    }
+    const again = opts.start ? rootIds : rootIds.filter((id) => resume.has(id) && this.tasks.get(id)?.kind === 'group');
+    if (opts.start) for (const t of changed) for (const st of t.stages) if (st.status === 'failed') st.status = 'pending';
+    this.log.info(`options changed for ${roots.length} download(s)${opts.restart ? ', starting over' : ''}${opts.start ? ', started' : ''}`);
+    // start() also brings the groups up to date and fills free download slots.
+    this.start(again);
+    this.afterBulk(rootIds);
+    return changed;
+  }
+
+  /** Applies an edit to a group: its members download with the new request, the group keeps what concerns the result. */
+  private async editGroup(group: Task, edit: TaskEdit, restart: boolean): Promise<void> {
+    const info = group.group!;
+    const multipart = info.type === 'multipart';
+    const forKids: TaskEdit = { request: edit.request, engine: edit.engine };
+    if (edit.file) {
+      // Parts are only downloaded: the name, the checksum and unpacking belong to the joined file.
+      forKids.file = {};
+      if (edit.file.speedLimit !== undefined) forKids.file.speedLimit = edit.file.speedLimit;
+      if (multipart && edit.file.splits !== undefined) forKids.file.splits = edit.file.splits;
+    }
+    if (!multipart) {
+      if (edit.media) {
+        const { playlistMode: _mode, playlistItems: _items, ...rest } = edit.media;
+        forKids.media = rest;
+      }
+      forKids.post = edit.post;
+      forKids.saveDir = edit.saveDir;
+      forKids.subDir = edit.subDir;
+    }
+    for (const kid of this.children(group)) {
+      if (restart || kid.status !== 'completed') await this.applyEdit(kid, forKids, restart, false);
+    }
+
+    const name = edit.name?.trim();
+    if (name && name !== group.name) {
+      group.name = name;
+      const joined = this.stageOf(group, 'join')?.status === 'done';
+      if (multipart && info.join.mode === 'concat' && (restart || !joined)) info.join.outputName = sanitizeFileName(name);
+    }
+    await this.applyEdit(group, { request: edit.request, file: edit.file, media: edit.media, post: edit.post, saveDir: edit.saveDir, subDir: edit.subDir }, restart, false);
+  }
+
+  /** Applies an edit to one task that is not running. `withLink` allows the link itself to change. */
+  private async applyEdit(task: Task, edit: TaskEdit, restart: boolean, withLink: boolean): Promise<void> {
+    const oldWork = this.workDir(task);
+    const done = (id: StageId) => this.stageOf(task, id)?.status === 'done';
+    const what: string[] = [];
+    let stale = false; // what is known about the remote file no longer holds
+
+    if (withLink && task.kind !== 'group' && edit.url !== undefined && edit.url.trim() !== task.url) {
+      const url = edit.url.trim();
+      // A name that only mirrors the link follows the link; a name from the server or the user stays.
+      const derived = (u: string) => (task.kind === 'media' ? u : fileNameFromUrl(u));
+      if (!task.file.fileName && task.name === derived(task.url)) task.name = derived(url);
+      task.url = url;
+      stale = true;
+      what.push('link');
+    }
+    if (edit.request && Object.keys(edit.request).length) {
+      task.request = { ...task.request, ...structuredClone(edit.request) };
+      task.request.method = (task.request.method || 'GET').toUpperCase();
+      stale = true;
+      what.push('request');
+    }
+    if (edit.file && Object.keys(edit.file).length) {
+      const oldName = task.file.fileName;
+      const oldSum = JSON.stringify(task.file.checksum);
+      task.file = { ...task.file, ...structuredClone(edit.file) };
+      task.file.fileName = (task.file.fileName || '').trim();
+      if (task.kind === 'file' && task.file.fileName !== oldName) {
+        if (task.file.fileName) {
+          task.name = sanitizeFileName(task.file.fileName);
+          // Already downloaded and not yet processed: what gets saved takes the new name.
+          const untouched = !['join', 'extract', 'transcode', 'script'].some((id) => done(id as StageId));
+          if (done('download') && untouched && task.outputs.length === 1 && !task.outputs[0].savedTo && !task.outputs[0].remote) task.outputs[0].name = task.name;
+        } else if (!done('download')) task.name = task.probe?.fileName || fileNameFromUrl(task.url);
+      }
+      // A checksum that changed is checked again as long as the file is still the downloaded one.
+      const verify = this.stageOf(task, 'verify');
+      if (verify?.status === 'done' && JSON.stringify(task.file.checksum) !== oldSum && !['extract', 'transcode', 'script', 'store'].some((id) => done(id as StageId))) {
+        Object.assign(verify, newStage('verify'));
+      }
+      what.push('download options');
+    }
+    if (edit.media && task.media && Object.keys(edit.media).length) {
+      task.media = { ...task.media, ...structuredClone(edit.media) };
+      what.push('media options');
+    }
+    if (edit.post && Object.keys(edit.post).length) {
+      task.post = { ...task.post, ...structuredClone(edit.post) };
+      what.push('destination and plugins');
+    }
+    if (edit.saveDir !== undefined && edit.saveDir.trim() !== task.saveDir) {
+      task.saveDir = edit.saveDir.trim();
+      what.push('folder');
+    }
+    if (edit.subDir !== undefined && sanitizeRelDir(edit.subDir) !== task.subDir) {
+      task.subDir = sanitizeRelDir(edit.subDir);
+      what.push('sub-folder');
+    }
+    if (task.kind === 'file') {
+      const wanted = edit.engine ?? (task.engine === 'http' || task.engine === 'aria2' ? task.engine : 'auto');
+      const engine = pickEngine('file', task.url, wanted, this.settings.network.defaultEngine);
+      if (engine !== task.engine) {
+        task.engine = engine;
+        what.push(`engine ${engine}`);
+        // Partial data of one engine means nothing to the other.
+        if (!done('download')) restart = true;
+      }
+    }
+
+    if (restart) {
+      task.stage = '';
+      task.stages = [];
+      task.outputs = [];
+      task.progress = emptyProgress();
+      task.probe = null;
+      task.error = '';
+      task.startedAt = 0;
+      task.finishedAt = 0;
+      task.activeMs = 0;
+      task.status = 'held';
+      this.detail(task.id).segments = [];
+      await fs.promises.rm(oldWork, { recursive: true, force: true }).catch(() => {});
+      await removeDirIfEmpty(path.dirname(oldWork));
+      what.push('starts over');
+    } else {
+      if (stale && !done('download')) task.probe = null;
+      const work = this.workDir(task);
+      if (work !== oldWork && (await exists(oldWork))) await this.moveWorkDir(task, oldWork, work);
+    }
+
+    task.stages = this.planStages(task);
+    // A step added now that belongs before one that already ran cannot be made up for.
+    let last = -1;
+    task.stages.forEach((st, i) => {
+      if (st.status === 'done' && st.id !== 'download' && st.id !== 'join') last = i;
+    });
+    task.stages.forEach((st, i) => {
+      if (i < last && st.status === 'pending' && st.id !== 'download' && st.id !== 'join') st.status = 'skipped';
+    });
+
+    if (what.length) this.deps.services.logger.forTask(task.id).info(`options changed: ${what.join(', ')}`);
+    this.touch(task);
+  }
+
+  /** Takes the partial data along when the folder a task works in changes. */
+  private async moveWorkDir(task: Task, from: string, to: string): Promise<void> {
+    await fs.promises.mkdir(path.dirname(to), { recursive: true });
+    await fs.promises.rm(to, { recursive: true, force: true });
+    try {
+      await fs.promises.rename(from, to);
+    } catch {
+      // Another drive: copy, then delete.
+      await fs.promises.cp(from, to, { recursive: true });
+      await fs.promises.rm(from, { recursive: true, force: true });
+    }
+    this.hideTempRoot(path.dirname(to));
+    await removeDirIfEmpty(path.dirname(from));
+    for (const o of task.outputs) {
+      if (o.path === from || o.path.startsWith(from + path.sep)) o.path = to + o.path.slice(from.length);
+    }
+  }
+
 
   retry(ids: string[]): void {
     const targets = this.expand(ids).filter((t) => t.status === 'failed' || t.status === 'canceled');

@@ -74,6 +74,7 @@ export class HttpEngine implements Engine {
     const partPath = path.join(run.workDir, 'data.part');
     const statePath = path.join(run.workDir, 'data.aiodl');
     const perTask = task.file.speedLimit > 0 ? new RateLimiter(task.file.speedLimit) : null;
+    warnAboutHost(task, run);
     let name = task.file.fileName ? sanitizeFileName(task.file.fileName) : '';
 
     try {
@@ -120,5 +121,20 @@ export class HttpEngine implements Engine {
     } finally {
       await transport.close();
     }
+  }
+}
+
+/** A Host header copied from another request is a common reason for 403/404 answers; say so in the log. */
+function warnAboutHost(task: Task, run: RunContext): void {
+  const custom = task.request.headers.find((h) => h.enabled !== false && h.name.trim().toLowerCase() === 'host')?.value.trim();
+  if (!custom) return;
+  let host = '';
+  try {
+    host = new URL(task.url).host;
+  } catch {
+    return;
+  }
+  if (custom.toLowerCase() !== host.toLowerCase()) {
+    run.log.warn(`the custom Host header "${custom}" differs from the host of the link (${host}); remove it under Edit options if the server refuses the request`);
   }
 }

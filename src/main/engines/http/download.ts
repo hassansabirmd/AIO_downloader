@@ -65,8 +65,8 @@ interface ResumeState {
 }
 
 class RangeIgnoredError extends Error {
-  constructor() {
-    super('The server ignored the Range header (the file changed or ranges are not supported)');
+  constructor(message = 'The server ignored the Range header (the file changed or ranges are not supported)') {
+    super(message);
     this.name = 'RangeIgnoredError';
   }
 }
@@ -362,6 +362,9 @@ export class HttpDownload {
           if ((res.status === 429 || res.status === 503) && this.active > 1) throw new BackOffError(res.status, err.retryAfterMs);
           throw err;
         }
+        // A compressed part cannot be placed at its offset in the file (a custom Accept-Encoding header asks for this).
+        const encoding = (res.headers['content-encoding'] || '').toLowerCase();
+        if (encoding && encoding !== 'identity') throw new RangeIgnoredError(`The server sent a compressed part (Content-Encoding: ${encoding})`);
         const cr = parseContentRange(res.headers['content-range']);
         if (!cr || cr.start !== seg.pos) throw new HttpError(`Segment ${seg.index}: unexpected Content-Range "${res.headers['content-range'] || ''}"`, 206, true);
         if (cr.total >= 0 && cr.total !== this.size) throw new HttpError(`Remote file size changed (${this.size} → ${cr.total})`, 206, false);
