@@ -34,6 +34,11 @@ extraResources:
   - from: examples
     to: examples
 
+# The license of the app itself, next to the exe (Electron's and Chromium's are there too).
+extraFiles:
+  - from: LICENSE
+    to: LICENSE.txt
+
 electronLanguages:
   - en-US
 

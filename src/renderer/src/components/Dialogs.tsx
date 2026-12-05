@@ -144,7 +144,7 @@ function AboutDialog() {
               <Spinner size="tiny" />
             )}
             <p className="muted small" style={{ lineHeight: 1.5 }}>
-              Built on open-source tools that are downloaded separately and keep their own licenses: yt-dlp, FFmpeg, aria2, rclone, 7-Zip and Deno. Source code and issue tracker:{' '}
+              Released under the MIT License. Built on open-source tools that are downloaded separately and keep their own licenses: yt-dlp, FFmpeg, aria2, rclone, 7-Zip and Deno. Source code and issue tracker:{' '}
               <Link onClick={() => void api.openExternal(REPO_URL)}>{REPO_URL.replace('https://', '')}</Link>
             </p>
           </DialogContent>

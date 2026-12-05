@@ -73,6 +73,8 @@ for (const rel of [
   if (!fs.existsSync(path.join(resources, rel))) problems.push(`resources/${rel} is missing`);
 }
 
+if (!fs.existsSync(path.join(unpacked, 'LICENSE.txt'))) problems.push('LICENSE.txt (the license of the app) is missing next to the exe');
+
 if (problems.length) {
   for (const p of problems) console.error(`check-package: ${p}`);
   process.exit(1);

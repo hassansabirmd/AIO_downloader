@@ -164,6 +164,11 @@ External programs used at runtime, each under its own license:
 [aria2](https://aria2.github.io), [rclone](https://rclone.org),
 [Deno](https://deno.com) and [7-Zip](https://www.7-zip.org) (bundled through `7zip-bin`).
 
+## License
+
+[MIT](LICENSE). The external programs listed above are not part of this repository and keep
+their own licenses.
+
 ## Limits
 
 - Streams protected by DRM (Widevine, PlayReady, FairPlay) cannot be downloaded.

@@ -4,6 +4,7 @@
   "version": "0.1.0",
   "description": "All-in-one download manager: media (yt-dlp/ffmpeg), segmented HTTP, aria2c, cloud upload and scripting plugins.",
   "author": "AIO Downloader contributors",
+  "license": "MIT",
   "homepage": "https://github.com/hassansabirmd/AIO_downloader",
   "repository": {
     "type": "git",
