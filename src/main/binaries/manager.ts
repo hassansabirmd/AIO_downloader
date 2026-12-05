@@ -1,8 +1,6 @@
 import { EventEmitter } from 'node:events';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { Transform } from 'node:stream';
-import { pipeline } from 'node:stream/promises';
 import { EnvHttpProxyAgent, ProxyAgent, Socks5ProxyAgent, request, type Dispatcher } from 'undici';
 import type { BinaryName, BinaryStatus } from '@shared/types';
 import { formatBytes } from '@shared/util';
@@ -180,15 +178,19 @@ async function downloadOnce(dispatcher: Dispatcher, url: string, dest: string, o
     throw httpErrorFor({ status: res.statusCode, headers }, `Download of ${path.basename(dest)}`);
   }
 
+  // Every chunk is on disk before the next one is read, so a dropped connection resumes exactly where the file ends.
   let received = offset;
-  const counter = new Transform({
-    transform(chunk: Buffer, _enc, done) {
-      received += chunk.length;
+  const fh = await fs.promises.open(dest, offset > 0 ? 'a' : 'w');
+  try {
+    for await (const chunk of res.body) {
+      const buf = chunk as Buffer;
+      for (let done = 0; done < buf.length; ) done += (await fh.write(buf, done, buf.length - done)).bytesWritten;
+      received += buf.length;
       onProgress(received, total);
-      done(null, chunk);
-    },
-  });
-  await pipeline(res.body, counter, fs.createWriteStream(dest, { flags: offset > 0 ? 'a' : 'w' }));
+    }
+  } finally {
+    await fh.close();
+  }
   if (total >= 0 && received !== total) {
     throw Object.assign(new Error(`Download ended early (${received} of ${total} bytes)`), { retryable: true });
   }
@@ -491,9 +493,12 @@ export class BinaryManager extends EventEmitter implements BinaryResolver {
       await fs.promises.mkdir(work, { recursive: true });
       const archive = path.join(work, plan.asset);
       let expected = await this.expectedHash(dispatcher, plan);
+      // The first progress report always goes out, later ones are throttled.
+      let started = false;
       const onProgress = (received: number, total: number) => {
         const message = total > 0 ? `Downloading ${formatBytes(received, 1)} of ${formatBytes(total, 1)}` : `Downloading ${formatBytes(received, 1)}`;
-        this.setActivity(plan, { installing: true, progress: total > 0 ? Math.min(1, received / total) : -1, message }, false);
+        this.setActivity(plan, { installing: true, progress: total > 0 ? Math.min(1, received / total) : -1, message }, !started);
+        started = true;
       };
       await downloadToFile(dispatcher, plan.url, archive, onProgress, (attempt, err) =>
         this.log.warn(`download of ${plan.asset} interrupted (${describeError(err)}); retry ${attempt} of ${DOWNLOAD_ATTEMPTS - 1}`),
@@ -518,7 +523,13 @@ export class BinaryManager extends EventEmitter implements BinaryResolver {
         installed.push(`${name} ${version}`);
       }
       this.setActivity(plan, { installing: true, progress: -1, message: 'Installing…' });
-      for (const [name, file] of staged) await replaceFile(file, path.join(this.binDir, exeName(name)));
+      for (const [name, file] of staged) {
+        const target = path.join(this.binDir, exeName(name));
+        await replaceFile(file, target);
+        // Archives keep file times, so a replaced binary can look unchanged: forget what was known about that path.
+        for (const key of [...this.versionCache.keys()]) if (key.startsWith(`${target}|`)) this.versionCache.delete(key);
+        this.versions.delete(name);
+      }
       this.log.info(`installed ${installed.join(', ')} into ${this.binDir}`);
       for (const name of plan.provides) this.activity.delete(name);
     } catch (err) {
@@ -529,6 +540,8 @@ export class BinaryManager extends EventEmitter implements BinaryResolver {
     } finally {
       await dispatcher.destroy().catch(() => {});
       await fs.promises.rm(work, { recursive: true, force: true }).catch(() => {});
+      // The shared staging folder goes too unless another install is still using it.
+      await fs.promises.rmdir(path.dirname(work)).catch(() => {});
     }
     await this.refresh();
   }

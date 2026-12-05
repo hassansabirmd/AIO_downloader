@@ -228,6 +228,8 @@ export class RcloneService {
         { timeoutMs: 30_000 },
       );
       if (r.timedOut) return { ok: false, output: 'The remote did not answer within 30 s.' };
+      // Exit code 3 = "directory not found": the remote was reached, the folder just does not exist yet.
+      if (r.code === 3) return { ok: true, output: 'The remote answered. This folder does not exist yet; the first upload creates it.' };
       if (r.code !== 0) return { ok: false, output: rcloneErrorText(r.stderr || r.stdout) || `rclone exited with code ${r.code}` };
       const listing = r.stdout.trim();
       return { ok: true, output: listing || 'The remote answered (no folders at this level).' };

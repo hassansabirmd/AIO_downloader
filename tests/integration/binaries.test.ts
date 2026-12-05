@@ -474,7 +474,16 @@ describe('binary downloads', () => {
     }
     expect(fileHash(dest)).toBe(sha256(content(size, 33)));
     expect(retries).toEqual([1, 2]);
-    expect(server.requests.map((r) => r.headers.range)).toEqual([undefined, 'bytes=300000-', 'bytes=600000-']);
+    // How many bytes arrive before a dropped connection is noticed varies, so only the shape is fixed:
+    // each retry asks for the rest of the file, further along than the one before.
+    const ranges = server.requests.map((r) => r.headers.range);
+    expect(ranges).toHaveLength(3);
+    expect(ranges[0]).toBeUndefined();
+    const starts = ranges.slice(1).map((r) => Number(/^bytes=(\d+)-$/.exec(String(r))?.[1]));
+    expect(starts[0]).toBeGreaterThan(0);
+    expect(starts[0]).toBeLessThanOrEqual(300_000);
+    expect(starts[1]).toBeGreaterThan(starts[0]);
+    expect(starts[1]).toBeLessThanOrEqual(starts[0] + 300_000);
     for (const [i, p] of progress.entries()) expect(p).toBeGreaterThan(i ? progress[i - 1] : 0);
     expect(progress[progress.length - 1]).toBe(size);
   });

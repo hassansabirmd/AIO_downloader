@@ -630,7 +630,8 @@ describe.skipIf(!RCLONE)('rclone plugin', () => {
     const test = await rc.testRemote('up');
     expect(test.ok).toBe(true);
     expect(test.output).toContain('existing-folder');
-    expect((await rc.testRemote('vault:')).ok).toBe(true);
+    // The folder behind the crypt remote does not exist yet: reachable, with a note.
+    expect(await rc.testRemote('vault:')).toEqual({ ok: true, output: 'The remote answered. This folder does not exist yet; the first upload creates it.' });
     const missing = await rc.testRemote('nothere');
     expect(missing.ok).toBe(false);
     expect(missing.output).toContain("didn't find section in config file");
@@ -904,7 +905,7 @@ describe('spreadsheet log', () => {
     expect(xlsx.header).toEqual(TITLES);
     expect(xlsx.rows).toHaveLength(5);
     expect(xlsx.sheet.views[0]).toMatchObject({ state: 'frozen', ySplit: 1 });
-    expect(xlsx.sheet.autoFilter).toEqual({ from: { row: 1, column: 1 }, to: { row: 6, column: 30 } });
+    expect(xlsx.sheet.autoFilter).toBe('A1:AD6');
     expect(xlsx.sheet.getRow(1).font?.bold).toBe(true);
     expect(xlsx.sheet.getColumn(5).width).toBeGreaterThan(30);
     expect(xlsx.rows[0]).toMatchObject({

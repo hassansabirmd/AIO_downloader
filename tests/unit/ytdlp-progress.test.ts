@@ -7,6 +7,7 @@ import {
   parseLine,
   parseLooseJson,
   pickError,
+  retryReason,
   postprocessorLabel,
   ProgressTracker,
   toFormats,
@@ -154,6 +155,18 @@ describe('error messages', () => {
     const retry = 'ERROR: [download] Got error: HTTP Error 404: Not Found. Giving up after 1 retries';
     expect(pickError([retry, retry, 'ERROR: write to closed file'])).toBe('[download] Got error: HTTP Error 404: Not Found. Giving up after 1 retries');
     expect(pickError(['ERROR: write to closed file'])).toBe('write to closed file');
+  });
+
+  it('adds the reason of the last failed attempt when the error only says where it stopped', () => {
+    expect(retryReason('[download] Got error: HTTP Error 404: Not Found. Retrying fragment 4 (1/1)...')).toBe('HTTP Error 404: Not Found');
+    expect(retryReason('[download] Got error: The read operation timed out. Retrying (2/10)...')).toBe('The read operation timed out');
+    expect(retryReason('[download] Got error: <urlopen error [Errno 111] Connection refused>. Giving up after 3 retries')).toBe('<urlopen error [Errno 111] Connection refused>');
+    expect(retryReason('[download]  45.1% of ~ 289.47KiB at 0.00B/s')).toBe('');
+    expect(pickError(['ERROR: fragment 3 not found, unable to continue'], 'HTTP Error 404: Not Found')).toBe('fragment 3 not found, unable to continue: HTTP Error 404: Not Found');
+    expect(pickError(['ERROR: fragment 3 not found, unable to continue'])).toBe('fragment 3 not found, unable to continue');
+    expect(pickError(['ERROR: write to closed file'], 'HTTP Error 404: Not Found')).toBe('HTTP Error 404: Not Found');
+    // The reason is not added to errors that already explain themselves.
+    expect(pickError(['ERROR: Requested format is not available'], 'HTTP Error 404: Not Found')).toBe('Requested format is not available');
   });
 });
 

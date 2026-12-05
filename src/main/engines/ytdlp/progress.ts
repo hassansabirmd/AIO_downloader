@@ -166,17 +166,29 @@ export function cleanError(line: string): string {
 /** Follow-up errors that only say yt-dlp stopped, not why (seen after a fragment failed with concurrent fragments). */
 const SECONDARY_ERRORS = [/^write to closed file$/i, /^I\/O operation on closed file\.?$/i];
 
-/** Picks the most useful message from the ERROR lines of a run (in order of appearance). */
-export function pickError(errors: string[]): string {
+/** The reason inside a "[download] Got error: <reason>. Retrying fragment 4 (1/10)..." line, or '' for any other line. */
+export function retryReason(line: string): string {
+  const m = /Got error:\s*(.+?)\.?\s*(?:Retrying\b.*|Giving up after\b.*)?$/i.exec(line.trim());
+  return m ? m[1].trim() : '';
+}
+
+/**
+ * Picks the most useful message from the ERROR lines of a run (in order of appearance).
+ * `lastReason` is the reason of the last failed attempt yt-dlp reported before giving up (see retryReason).
+ */
+export function pickError(errors: string[], lastReason = ''): string {
   const all = errors.map(cleanError).filter(Boolean);
   const primary = all.filter((e) => !SECONDARY_ERRORS.some((re) => re.test(e)));
+  // Only follow-up errors: the last failed attempt is the real cause.
+  if (!primary.length && lastReason) return lastReason;
   const list = primary.length ? primary : all;
   if (!list.length) return '';
   const last = list[list.length - 1];
-  const prev = list[list.length - 2];
-  // "fragment N not found" only says where it stopped; the line before says why.
-  if (prev && /unable to continue$/i.test(last)) return `${last}: ${prev.replace(/^\[download\]\s*/, '')}`;
-  return last;
+  if (!/unable to continue$/i.test(last)) return last;
+  // "fragment N not found" only says where it stopped; the line before, or the last failed attempt, says why.
+  const prev = (list[list.length - 2] ?? '').replace(/^\[download\]\s*/, '');
+  const why = prev || lastReason;
+  return why && !last.includes(why) ? `${last}: ${why}` : last;
 }
 
 // ---------------------------------------------------------------- progress tracking

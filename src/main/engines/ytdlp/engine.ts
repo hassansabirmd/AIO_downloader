@@ -20,7 +20,7 @@ import {
   type NetworkArgOptions,
   type ToolPaths,
 } from './args';
-import { emptyMediaProbe, failedProbeInfo, parseInfoJson, parseLine, pickError, ProgressTracker, toMediaProbe, toProbeInfo } from './progress';
+import { emptyMediaProbe, failedProbeInfo, parseInfoJson, parseLine, pickError, ProgressTracker, retryReason, toMediaProbe, toProbeInfo } from './progress';
 
 export const YTDLP_MISSING = 'yt-dlp is not installed. Open Tools → Binary Manager to install it.';
 
@@ -186,6 +186,7 @@ export class YtdlpEngine implements MediaEngine {
     const tracker = new ProgressTracker();
     const reported: string[] = [];
     const errors: string[] = [];
+    let lastReason = '';
     let named = !!task.file.fileName;
     const setTitle = (title: string) => {
       if (named || !title) return;
@@ -214,6 +215,7 @@ export class YtdlpEngine implements MediaEngine {
         run.log.info(`finished ${ev.path}`);
       } else if (ev.text) {
         if (ev.level === 'error') errors.push(ev.text);
+        else lastReason = retryReason(ev.text) || lastReason;
         run.log.log(ev.level, ev.text);
       }
     };
@@ -227,9 +229,9 @@ export class YtdlpEngine implements MediaEngine {
       if (cookieFile) await fs.promises.rm(cookieFile, { force: true }).catch(() => {});
     }
     // 101 = stopped early by --max-downloads or a --break-* option from the extra arguments.
-    if (code !== 0 && code !== 101) throw new Error(pickError(errors) || `yt-dlp exited with code ${code}`);
+    if (code !== 0 && code !== 101) throw new Error(pickError(errors, lastReason) || `yt-dlp exited with code ${code}`);
     const files = await collectOutputs(run.workDir, reported);
-    if (!files.length) throw new Error(pickError(errors) || 'yt-dlp finished without producing a file');
+    if (!files.length) throw new Error(pickError(errors, lastReason) || 'yt-dlp finished without producing a file');
     return { files };
   }
 
