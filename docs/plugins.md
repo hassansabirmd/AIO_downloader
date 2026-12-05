@@ -119,12 +119,15 @@ Scripts are JavaScript files, run by the runtime built into the app, or any comm
 (Python, PowerShell, an executable). Add them on the Plugins page under **User scripts**,
 mark one as default if most downloads should use it, and try them in the **Script tester**.
 
-Ready-made examples are in the `examples\scripts` folder of the installation:
-AES-256-GCM encryption in JavaScript, Python and PowerShell, a matching decryption tool,
-and a renaming / folder-layout script. A typical setup for "encrypt, hide the names, upload":
+Ready-made examples come with the app: AES-256-GCM encryption in JavaScript, Python and
+PowerShell, a matching decryption tool, and a renaming / folder-layout script (folder
+`resources\examples\scripts` of the installation). **Add example** on the Plugins page
+copies one of the encryption scripts into your data folder and adds it to the list.
 
-1. Add `encrypt-aes-256-gcm.js` as a JavaScript script with the parameters
-   `obfuscate` = `true` and `dir` = `vault/{shard}`, and make it the default.
+A typical setup for "encrypt, hide the names, upload":
+
+1. **Add example → AES-256-GCM encryption — JavaScript**. Press *Edit* on the new entry and
+   add the parameters `obfuscate` = `true` and `dir` = `vault/{shard}`. Make it the default.
 2. Set the default destination to *Cloud remote only*.
 3. Switch on the spreadsheet log with *Include encryption keys*.
 

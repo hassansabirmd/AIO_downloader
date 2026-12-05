@@ -20,7 +20,7 @@
     "test:unit": "vitest run tests/unit",
     "test:integration": "vitest run tests/integration",
     "test:e2e": "node tests/e2e/run.mjs",
-    "dist": "electron-vite build && electron-builder --win --publish never",
+    "dist": "electron-vite build && electron-builder --win --publish never && node scripts/make-portable.mjs",
     "dist:dir": "electron-vite build && electron-builder --dir --publish never"
   },
   "dependencies": {

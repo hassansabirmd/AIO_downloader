@@ -372,8 +372,9 @@ outside of any download:
 - The result panel shows the command line, exit code, duration, the returned result and
   every log line, and reports the same validation errors a real download would.
 
-From a terminal, a JavaScript script can be driven by hand with Node.js and the runner that
-ships with the app (`resources/script-runner.cjs` in the installation folder):
+A JavaScript script can also be driven by hand with Node.js and the runner that ships with
+the app (`resources\resources\script-runner.cjs` in the installation folder). In a Command
+Prompt:
 
 ```
 echo {"protocol":1,"hook":"beforeDownload","task":{"url":"https://example.com/a.zip","name":"a.zip","kind":"file"},"files":[],"params":{},"workDir":"."} | node script-runner.cjs my-script.js
@@ -381,8 +382,11 @@ echo {"protocol":1,"hook":"beforeDownload","task":{"url":"https://example.com/a.
 
 ## Examples shipped with the app
 
-The folder `examples/scripts` in the installation folder (and in the source repository)
-contains complete, commented scripts:
+On the Plugins page, **Add example** copies one of the encryption scripts into the `scripts`
+folder of the app's data folder and adds it to the list, ready to use and to edit.
+
+All examples are in `resources\examples\scripts` inside the installation folder, and in
+`examples/scripts` of the source repository. They are complete and commented:
 
 | File | Type | What it does |
 |---|---|---|
@@ -397,8 +401,9 @@ with the same size as the original; key (64 hex characters), IV (24) and authent
 (32) are returned as metadata. A file encrypted by one can be decrypted by any of the
 tools above, or with a few lines in any language that has AES-GCM.
 
-Copy an example to a folder of your own before changing it; an update of the app replaces
-the installed copies.
+To change one of the files in the installation folder, copy it to a folder of your own
+first; an update of the app replaces the installed copies. Scripts added with **Add
+example** are your own copies already.
 
 ## Rules and limits
 

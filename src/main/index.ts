@@ -35,6 +35,7 @@ function createWindow(context: AppContext): BrowserWindow {
   const theme = context.settings.get().general.theme;
   nativeTheme.themeSource = theme;
   const dark = nativeTheme.shouldUseDarkColors;
+  const iconFile = path.join(context.resourcesDir, 'resources', 'icon.png');
 
   const win = new BrowserWindow({
     width: Math.max(980, state.width),
@@ -45,6 +46,8 @@ function createWindow(context: AppContext): BrowserWindow {
     minHeight: 640,
     show: false,
     title: APP_NAME,
+    // On Windows the window takes the icon of the executable.
+    ...(process.platform !== 'win32' && fs.existsSync(iconFile) ? { icon: iconFile } : {}),
     backgroundColor: dark ? '#1f1f1f' : '#fafafa',
     webPreferences: {
       preload: context.preload,

@@ -72,7 +72,7 @@ export function ScriptsPage() {
                   </Select>
                 </Field>
               </div>
-              <PathField label="Sample file" hint="Optional. A copy is handed to the script; without one a small generated file is used." file value={sample} placeholder="(generated 1 MB sample)" onChange={setSample} />
+              <PathField label="Sample file" hint="Optional. A copy is handed to the script; without one a small generated file is used." file value={sample} placeholder="(generated 256 KB sample)" onChange={setSample} />
               {def ? (
                 <div className="muted small mono" style={{ overflowWrap: 'anywhere' }}>
                   {def.mode === 'js' ? 'module' : 'command'}: {def.target}

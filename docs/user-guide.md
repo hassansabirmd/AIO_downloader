@@ -62,8 +62,9 @@ Then set your **Download folder** in *Settings → General*.
   reached from here.
 - **Navigation** on the left: the download list with its filters (*All downloads*, *Active*,
   *Waiting*, *Completed*, *Failed*), the tools, Settings, Debug console and Help.
-- **Toolbar**: *Add links*, *Add media*, *Multi-part set*, a menu with further ways to add
-  (text file, cURL command), *Start*, *Pause*, *Start all*, *Pause all*, and a search box.
+- **Toolbar**: the **Add** menu (links, media, multi-part set, cURL command), then *Start*,
+  *Pause*, stop, retry and remove for the selected downloads, move up / down in the queue,
+  *Start all*, *Pause all*, clear completed, a filter box and the details panel switch.
 - **Download list**: one row per download. Multi-part sets and playlists are shown as a
   group that can be expanded.
 - **Details panel** below the list for the selected download. *Ctrl+D* hides it; drag its

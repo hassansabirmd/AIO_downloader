@@ -78,12 +78,19 @@ function TaskRow(props: { row: Row; top: number; selected: boolean; onMouseDown:
         {statusText(t)}
       </div>
       <div className="cell" style={{ width: COLS.progress }}>
-        <div className={`bar ${bar.cls}`}>
-          <div className="track">
-            <i style={{ width: bar.fraction < 0 ? undefined : `${bar.fraction * 100}%` }} />
+        {t.status === 'failed' && t.error ? (
+          // Why it failed is more useful here than a bar that stopped.
+          <span className="row-error" title={t.error}>
+            {t.error}
+          </span>
+        ) : (
+          <div className={`bar ${bar.cls}`}>
+            <div className="track">
+              <i style={{ width: bar.fraction < 0 ? undefined : `${bar.fraction * 100}%` }} />
+            </div>
+            <span>{bar.label}</span>
           </div>
-          <span>{bar.label}</span>
-        </div>
+        )}
       </div>
       <div className="cell num" style={{ width: COLS.size }}>
         {t.probing && t.progress.total < 0 ? <Spinner size="extra-tiny" /> : sizeText(t)}

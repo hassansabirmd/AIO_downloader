@@ -5,6 +5,8 @@
 //   E2E_SCALE=2       render at twice the size (sharper screenshots)
 //   E2E_ONLY=a,b      run only the scenarios whose name contains one of these words
 //   E2E_KEEP=1        keep the working folder (tests/.tmp/e2e) for inspection
+//   E2E_APP=<exe>     drive a packaged build (e.g. release/win-unpacked/AIO Downloader.exe)
+//                     instead of the development build in out/
 import { execFileSync, spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -24,6 +26,7 @@ const ONLY = (process.env.E2E_ONLY || '')
   .map((s) => s.trim().toLowerCase())
   .filter(Boolean);
 const WIN = process.platform === 'win32';
+const PACKAGED = process.env.E2E_APP ? path.resolve(process.env.E2E_APP) : '';
 
 // ---------------------------------------------------------------- tools
 
@@ -228,9 +231,10 @@ async function main() {
   );
 
   log(`tools: ${Object.entries(TOOLS).map(([n, p]) => `${n}=${p ? 'yes' : 'NO'}`).join(' ')}`);
+  if (PACKAGED) log(`packaged app: ${PACKAGED}`);
   app = await electron.launch({
-    executablePath: require('electron'),
-    args: [...(process.platform === 'linux' ? ['--no-sandbox'] : []), ...(SCALE !== 1 ? [`--force-device-scale-factor=${SCALE}`] : []), ROOT],
+    executablePath: PACKAGED || require('electron'),
+    args: [...(process.platform === 'linux' ? ['--no-sandbox'] : []), ...(SCALE !== 1 ? [`--force-device-scale-factor=${SCALE}`] : []), ...(PACKAGED ? [] : [ROOT])],
     env: { ...process.env, AIO_USER_DATA: userData, ELECTRON_RENDERER_URL: '' },
     // Playwright pins the colour scheme to light by default; the app has to follow its own theme setting.
     colorScheme: null,
@@ -595,19 +599,26 @@ async function main() {
     await gotoPage('Failed');
     await row('nothing.bin').waitFor();
     await row('nothing.bin').click();
+    assert(/404/.test(await row('nothing.bin').innerText()), 'the row should say why the download failed');
+    await page.locator('.main').getByRole('tab', { name: 'Overview' }).click();
     await shot('failed-download');
+    await toolbar().getByRole('button', { name: 'Retry' }).click();
+    const again = await waitTask('nothing.bin', (t) => t.status === 'failed' && t.attempts > failed.attempts, 'failed after the retry');
+    assert(/404/.test(again.error), `error text after the retry: ${again.error}`);
     await gotoPage('All downloads');
     await call('setSettings', { network: { retries: 8, retryDelayMs: 1500 } });
   });
 
   await scenario('queue with many downloads and the overall progress', async () => {
     await clearList();
-    const links = Array.from({ length: 9 }, (_, i) => `${url}/file/queue-${i + 1}.bin?size=${1_500_000 + i * 400_000}&seed=${80 + i}&throttle=250000`);
+    // Large and slow enough that the first three are still running when "Pause all" is pressed.
+    const sizeOf = (i) => 6_000_000 + i * 400_000;
+    const links = Array.from({ length: 9 }, (_, i) => `${url}/file/queue-${i + 1}.bin?size=${sizeOf(i)}&seed=${80 + i}&throttle=150000`);
     await openAdd(/Links \(any file\)/);
     await dialog().getByLabel('Links', { exact: true }).fill(links.join('\n'));
     await dialog().getByRole('button', { name: 'Start now' }).click();
     await dialog().waitFor({ state: 'detached' });
-    await waitTask('queue-1.bin', (t) => t.status === 'running' && t.progress.fraction > 0.3, 'running');
+    await waitTask('queue-1.bin', (t) => t.status === 'running' && t.progress.fraction > 0.1, 'running');
     const all = await tasks();
     assertEqual(all.filter((t) => t.status === 'running').length, 3, 'downloads running at once (limit 3)');
     assert(all.filter((t) => t.status === 'queued').length >= 5, 'other downloads should wait in the queue');
@@ -616,13 +627,15 @@ async function main() {
     await page.locator('.statusbar').getByText(/\/s/).first().waitFor();
     await shot('queue-running');
     await toolbar().getByRole('button', { name: 'Pause all' }).click();
-    await waitTask('queue-1.bin', (t) => t.status === 'paused', 'paused');
-    assertEqual((await tasks()).filter((t) => t.status === 'running').length, 0, 'running after Pause all');
+    let list = await tasks();
+    for (const deadline = Date.now() + 30_000; list.some((t) => t.status === 'running') && Date.now() < deadline; list = await tasks()) await sleep(150);
+    assertEqual(list.filter((t) => t.status === 'running').length, 0, 'running after Pause all');
+    assert(list.filter((t) => t.status === 'paused').length >= 6, `Pause all should pause what was running or waiting: ${list.map((t) => t.status).join(' ')}`);
     await call('setSettings', { network: { maxConcurrent: 9 } });
     await toolbar().getByRole('button', { name: 'Start all' }).click();
     for (let i = 0; i < 9; i++) {
       const t = await waitDone(`queue-${i + 1}.bin`, 90_000);
-      assertEqual(fileHash(t.outputs[0].savedTo), sha256(content(1_500_000 + i * 400_000, 80 + i)), `queue-${i + 1}.bin SHA-256`);
+      assertEqual(fileHash(t.outputs[0].savedTo), sha256(content(sizeOf(i), 80 + i)), `queue-${i + 1}.bin SHA-256`);
     }
     await call('setSettings', { network: { maxConcurrent: 3 } });
     await shot('queue-completed');
@@ -651,6 +664,61 @@ async function main() {
       await sleep(200);
       await shot(`settings-${tab.toLowerCase()}`);
     }
+    await gotoPage('All downloads');
+  });
+
+  await scenario('help: every guide loads, contents and cross links work', async () => {
+    await gotoPage('Help');
+    const md = page.locator('.main .md');
+    const scroller = page.locator('.main .page');
+    for (const [tab, heading] of [
+      [/^User guide/, 'User guide'],
+      [/^Plugins/, 'Plugins'],
+      [/^Scripting guide/, 'Scripting guide'],
+      [/^Keyboard shortcuts/, 'Keyboard shortcuts'],
+      [/^Troubleshooting/, 'Troubleshooting'],
+    ]) {
+      await page.locator('.main').getByRole('tab', { name: tab }).click();
+      await md.locator('h1', { hasText: heading }).waitFor();
+      assert((await md.innerText()).length > 800, `guide "${heading}" is too short`);
+    }
+    // Every link inside the guides points at a heading or a guide that exists.
+    for (const tab of [/^User guide/, /^Plugins/, /^Scripting guide/, /^Keyboard shortcuts/, /^Troubleshooting/]) {
+      await page.locator('.main').getByRole('tab', { name: tab }).click();
+      await md.locator('h1').waitFor();
+      const broken = await md.evaluate((el) => {
+        const docs = ['user-guide', 'plugins', 'scripting', 'shortcuts', 'troubleshooting'];
+        const bad = [];
+        for (const a of el.querySelectorAll('a')) {
+          const href = a.getAttribute('href') || '';
+          if (/^https?:/.test(href)) continue;
+          if (href.startsWith('#')) {
+            if (!el.querySelector(`[id="${CSS.escape(decodeURIComponent(href.slice(1)))}"]`)) bad.push(href);
+          } else {
+            const m = /^([\w-]+)\.md(?:#.*)?$/.exec(href);
+            if (!m || !docs.includes(m[1])) bad.push(href);
+          }
+        }
+        return bad;
+      });
+      assertEqual(broken.join(', '), '', 'links without a target');
+    }
+    await page.locator('.main').getByRole('tab', { name: /^User guide/ }).click();
+    await md.locator('h1', { hasText: 'User guide' }).waitFor();
+    await md.locator('a', { hasText: 'Multi-part sets' }).first().click();
+    await page.waitForFunction(() => document.querySelector('.main .page').scrollTop > 400);
+    await sleep(500);
+    await shot('help-anchor');
+    // A link into another guide opens that guide at the heading.
+    await scroller.evaluate((el) => el.scrollTo({ top: 0 }));
+    await md.locator('a[href="plugins.md"]').first().click();
+    await md.locator('h1', { hasText: 'Plugins' }).waitFor();
+    await md.locator('a[href="scripting.md"]').first().click();
+    await md.locator('h1', { hasText: 'Scripting guide' }).waitFor();
+    await md.locator('a[href="plugins.md#spreadsheet-log"]').first().click();
+    await md.locator('h1', { hasText: 'Plugins' }).waitFor();
+    await page.waitForFunction(() => document.querySelector('.main .page').scrollTop > 400);
+    await shot('help-cross-link');
     await gotoPage('All downloads');
   });
 
