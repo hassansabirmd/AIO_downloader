@@ -13,6 +13,14 @@ import { StatusPill } from './common';
 type TabId = 'overview' | 'segments' | 'speed' | 'http' | 'log' | 'files' | 'options';
 const LEVELS: LogLevel[] = ['trace', 'debug', 'info', 'warn', 'error'];
 
+/** Where the upload goes: the real place once files are there, the configured template before. */
+function uploadTarget(task: Task): string {
+  const uploaded = task.outputs.map((o) => o.remote).filter(Boolean);
+  if (uploaded.length === 1) return uploaded[0];
+  if (uploaded.length > 1) return `${uploaded[0]} and ${uploaded.length - 1} more`;
+  return `${task.post.remote || '(default remote)'}:${task.post.remotePath}`;
+}
+
 function time(ms: number): string {
   return ms ? new Date(ms).toLocaleString() : '—';
 }
@@ -91,7 +99,7 @@ function Overview({ task, details }: { task: Task; details: TaskDetails | null }
         <dt>Save to</dt>
         <dd>
           {task.post.destination === 'remote' ? <span className="muted">(not kept locally) </span> : folder}
-          {task.post.destination !== 'local' ? ` → ${task.post.remote || '(default remote)'}:${task.post.remotePath}` : ''}{' '}
+          {task.post.destination !== 'local' ? ` → ${uploadTarget(task)}` : ''}{' '}
           <Tooltip content="Open folder" relationship="label">
             <Button size="small" appearance="subtle" icon={<FolderOpenRegular />} onClick={() => void attempt(api.showTaskInFolder(task.id))} />
           </Tooltip>

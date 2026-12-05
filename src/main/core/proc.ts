@@ -27,7 +27,16 @@ export function killTree(child: ChildProcess): void {
   const pid = child.pid;
   if (!pid || child.exitCode !== null) return;
   if (process.platform === 'win32') {
-    execFile('taskkill', ['/PID', String(pid), '/T', '/F'], { windowsHide: true }, () => {});
+    execFile('taskkill', ['/PID', String(pid), '/T', '/F'], { windowsHide: true }, () => {
+      // taskkill missing or refused: at least the process itself is ended.
+      if (child.exitCode === null && child.signalCode === null) {
+        try {
+          child.kill();
+        } catch {
+          /* already gone */
+        }
+      }
+    });
     return;
   }
   try {

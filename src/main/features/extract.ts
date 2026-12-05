@@ -104,7 +104,12 @@ export function createExtractor(resolve7z: () => string): ExtractFn {
       child.stderr?.on('data', (chunk: string) => {
         if (errText.length < STDERR_LIMIT) errText += chunk;
       });
-      const onAbort = () => killTree(child);
+      // 7-Zip starts no processes of its own. On Windows it is ended directly, which takes
+      // effect at once; taskkill needs a moment to start, long enough to unpack a small archive.
+      const onAbort = () => {
+        if (process.platform === 'win32') child.kill();
+        else killTree(child);
+      };
       run.signal.addEventListener('abort', onAbort, { once: true });
       let settled = false;
       const finish = (fn: () => void) => {

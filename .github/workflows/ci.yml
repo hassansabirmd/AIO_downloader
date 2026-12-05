@@ -107,6 +107,40 @@ jobs:
           E2E_APP: release/win-unpacked/AIO Downloader.exe
         run: npm run test:e2e
 
+      # The two downloads themselves, used the way a user would: no test overrides.
+      - name: Installer installs silently, the installed app starts, the uninstaller removes it
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem release -Filter 'AIO-Downloader-Setup-*.exe' | Select-Object -First 1
+          if (-not $setup) { throw 'No installer in release/' }
+          $dir = Join-Path $env:RUNNER_TEMP 'aio-installed'
+          $p = Start-Process -FilePath $setup.FullName -ArgumentList '/S', "/D=$dir" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "The installer ended with exit code $($p.ExitCode)" }
+          $exe = Join-Path $dir 'AIO Downloader.exe'
+          if (-not (Test-Path $exe)) { throw "Not installed: $exe" }
+          node tests/e2e/smoke.mjs $exe --data (Join-Path $env:APPDATA 'AIO Downloader') --shot tests/e2e/screenshots/installed-app.png
+          if ($LASTEXITCODE -ne 0) { throw 'The installed app failed the smoke test' }
+          $uninstaller = Join-Path $dir 'Uninstall AIO Downloader.exe'
+          if (-not (Test-Path $uninstaller)) { throw "No uninstaller: $uninstaller" }
+          Start-Process -FilePath $uninstaller -ArgumentList '/S' -Wait
+          $deadline = (Get-Date).AddSeconds(90)
+          while ((Test-Path $exe) -and ((Get-Date) -lt $deadline)) { Start-Sleep -Seconds 1 }
+          if (Test-Path $exe) { throw 'The uninstaller left the application behind' }
+          if (-not (Test-Path (Join-Path $env:APPDATA 'AIO Downloader'))) { throw 'The uninstaller removed the user data; it must stay' }
+
+      - name: Portable zip unpacks, starts and keeps its data next to the exe
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: |
+          $zip = Get-ChildItem release -Filter 'AIO-Downloader-*-portable-x64.zip' | Select-Object -First 1
+          if (-not $zip) { throw 'No portable zip in release/' }
+          $dir = Join-Path $env:RUNNER_TEMP 'aio-portable'
+          Expand-Archive -Path $zip.FullName -DestinationPath $dir -Force
+          $app = Join-Path $dir 'AIO Downloader'
+          node tests/e2e/smoke.mjs (Join-Path $app 'AIO Downloader.exe') --data (Join-Path $app 'data') --shot tests/e2e/screenshots/portable-app.png
+          if ($LASTEXITCODE -ne 0) { throw 'The portable app failed the smoke test' }
+
       - name: Installer
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4

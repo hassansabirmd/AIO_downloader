@@ -128,8 +128,11 @@ end-to-end pass as `xvfb-run -a npm run test:e2e`.
 
 - `.github/workflows/ci.yml` runs on every push and pull request: type-check, tests and the
   end-to-end pass on Linux; type-check, tests, the installer and portable builds, and the
-  end-to-end pass against the packaged app on Windows. The Windows builds are attached to
-  the run as artifacts.
+  end-to-end pass against the packaged app on Windows. There the tests also install
+  yt-dlp, FFmpeg, aria2, rclone and Deno through the Binary manager from their real release
+  pages, the installer is installed silently, started and uninstalled, and the portable zip
+  is unpacked and started (`tests/e2e/smoke.mjs`). The Windows builds are attached to the
+  run as artifacts.
 - `.github/workflows/release.yml` runs when a tag `v<version>` is pushed (the version must
   match `package.json`) and publishes the installer, the portable zip and the update
   metadata as a GitHub release. Installed copies find new versions there.
