@@ -301,6 +301,19 @@ function CountdownDialog() {
 /** Renders whichever modal the store asks for, plus the post-action countdown. */
 export function Dialogs() {
   const dialog = useApp((s) => s.dialog);
+  const open = !!dialog;
+  // Escape normally reaches the dialog through the focused control. When focus fell back to the
+  // page (the focused control was removed or disabled), the key still has to close the dialog.
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      const el = document.activeElement;
+      if (!el || el === document.body) useApp.getState().openDialog(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open]);
   return (
     <>
       {dialog?.type === 'add-links' && <AddLinksDialog key={dialog.prefill?.url ?? dialog.text ?? 'links'} prefill={dialog.prefill} text={dialog.text} />}

@@ -37,7 +37,8 @@ export function ToastHost() {
       dispatcher = null;
     };
   }, [dispatchToast]);
-  return <Toaster toasterId={toasterId} position="bottom-end" pauseOnHover />;
+  // The offset keeps toasts clear of the status bar.
+  return <Toaster toasterId={toasterId} position="bottom-end" pauseOnHover offset={{ horizontal: 16, vertical: 46 }} />;
 }
 
 /** The main process keeps prefers-color-scheme in sync with the theme setting. */

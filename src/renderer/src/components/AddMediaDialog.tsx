@@ -377,17 +377,16 @@ export function AddMediaDialog(props: { text?: string }) {
                     >
                       Paste clipboard
                     </Button>
-                    <Button size="small" appearance="primary" icon={probing ? <Spinner size="tiny" /> : <SearchInfoRegular />} disabled={!first || probing} onClick={analyze}>
+                    <Button size="small" appearance="primary" icon={probing ? <Spinner size="tiny" /> : <SearchInfoRegular />} disabled={!first} disabledFocusable={probing} onClick={analyze}>
                       {probing ? 'Analyzing…' : 'Analyze (formats, playlist, subtitles)'}
                     </Button>
                     <div className="grow" />
-                    <Field label="Playlists" orientation="horizontal">
-                      <Select value={media.playlistMode} onChange={(_, d) => setMedia({ ...media, playlistMode: d.value as MediaOptions['playlistMode'] })}>
-                        <option value="single">Only the linked video</option>
-                        <option value="all">Whole playlist</option>
-                        <option value="items">Chosen items…</option>
-                      </Select>
-                    </Field>
+                    <span className="muted small">Playlists</span>
+                    <Select aria-label="Playlists" style={{ minWidth: 0, width: 210 }} value={media.playlistMode} onChange={(_, d) => setMedia({ ...media, playlistMode: d.value as MediaOptions['playlistMode'] })}>
+                      <option value="single">Only the linked video</option>
+                      <option value="all">Whole playlist</option>
+                      <option value="items">Chosen items…</option>
+                    </Select>
                   </div>
                   {media.playlistMode === 'items' && !playlist && (
                     <Field label="Playlist items" hint='yt-dlp item spec: "1-5,8,12-", "-3" (last three). Or press Analyze to tick entries.'>

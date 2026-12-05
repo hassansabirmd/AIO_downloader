@@ -80,7 +80,7 @@ export function ScriptsPage() {
                 </div>
               ) : null}
               <div className="row">
-                <Button appearance="primary" icon={running ? <Spinner size="tiny" /> : <PlayRegular />} disabled={!def || running} onClick={run}>
+                <Button appearance="primary" icon={running ? <Spinner size="tiny" /> : <PlayRegular />} disabled={!def} disabledFocusable={running} onClick={run}>
                   {running ? 'Running…' : 'Run test'}
                 </Button>
                 {!settings.plugins.script.enabled ? <Button onClick={() => useApp.getState().setPage('plugins')}>The script plugin is turned off — open Plugins</Button> : null}

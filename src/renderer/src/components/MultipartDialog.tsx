@@ -201,7 +201,7 @@ export function MultipartDialog() {
                         <Field label="Last part">
                           <Input type="number" min={0} style={{ width: 110 }} value={String(to)} onChange={(_, d) => setTo(Math.max(0, parseInt(d.value, 10) || 0))} />
                         </Field>
-                        <Button icon={discovering ? <Spinner size="tiny" /> : <SearchInfoRegular />} disabled={!sample.trim() || discovering} onClick={discover}>
+                        <Button icon={discovering ? <Spinner size="tiny" /> : <SearchInfoRegular />} disabled={!sample.trim()} disabledFocusable={discovering} onClick={discover}>
                           {discovering ? 'Probing parts…' : 'Find the last part automatically'}
                         </Button>
                         {discovered ? (
@@ -269,12 +269,9 @@ export function MultipartDialog() {
                       </Field>
                     )}
                   </div>
-                  <div className="row wrap">
+                  <div className="grid2">
                     <Checkbox disabled={joinMode === 'none'} label="Keep the part files after joining" checked={keepParts || joinMode === 'none'} onChange={(_, d) => setKeepParts(!!d.checked)} />
-                    <div className="grow" />
-                    <div style={{ width: 300 }}>
-                      <PresetSelect value={preset} onChange={setPreset} kind="file" />
-                    </div>
+                    <PresetSelect value={preset} onChange={setPreset} kind="file" />
                   </div>
                 </>
               )}

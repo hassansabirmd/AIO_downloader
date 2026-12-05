@@ -23,10 +23,10 @@ export function AddButtons(props: { disabled: boolean; busy: boolean; onSubmit: 
   return (
     <>
       <Button onClick={props.onCancel}>Cancel</Button>
-      <Button appearance={later ? 'primary' : 'secondary'} disabled={props.disabled || props.busy} onClick={() => props.onSubmit(false)} title="Adds to the list, checks sizes from the server headers and waits until you press Start">
+      <Button appearance={later ? 'primary' : 'secondary'} disabled={props.disabled} disabledFocusable={props.busy} onClick={() => props.onSubmit(false)} title="Adds to the list, checks sizes from the server headers and waits until you press Start">
         Download later
       </Button>
-      <Button appearance={later ? 'secondary' : 'primary'} disabled={props.disabled || props.busy} onClick={() => props.onSubmit(true)} icon={props.busy ? <Spinner size="tiny" /> : undefined}>
+      <Button appearance={later ? 'secondary' : 'primary'} disabled={props.disabled} disabledFocusable={props.busy} onClick={() => props.onSubmit(true)} icon={props.busy ? <Spinner size="tiny" /> : undefined}>
         Start now
       </Button>
     </>
@@ -178,7 +178,7 @@ export function AddLinksDialog(props: { prefill?: CurlParseResult; text?: string
                     >
                       Import .txt…
                     </Button>
-                    <Button size="small" icon={probing ? <Spinner size="tiny" /> : <SearchInfoRegular />} disabled={!entries.length || probing} onClick={check}>
+                    <Button size="small" icon={probing ? <Spinner size="tiny" /> : <SearchInfoRegular />} disabled={!entries.length} disabledFocusable={probing} onClick={check}>
                       Check first link
                     </Button>
                     <div className="grow" />

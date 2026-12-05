@@ -61,14 +61,20 @@ export function StatusBar() {
         <span className="stat">
           <b>Overall</b>
         </span>
-        <div className={`bar${busy ? '' : stats.count && stats.completed === stats.count ? ' done' : ' idle'}`} title="Progress of all downloads in the list">
-          <i style={{ width: `${Math.min(100, stats.fraction * 100)}%` }} />
+        <div className={`bar${busy ? '' : ' idle'}`} title="Progress of the downloads started together (the current batch)">
+          <div className="track">
+            <i style={{ width: `${Math.min(100, stats.fraction * 100)}%` }} />
+          </div>
           <span>{pct}</span>
         </div>
-        <span className="stat">
-          {formatBytes(stats.downloaded)}
-          {stats.total > 0 ? ` / ${formatBytes(stats.total)}` : ''}
-        </span>
+        {busy || stats.downloaded > 0 ? (
+          <span className="stat">
+            {formatBytes(stats.downloaded)}
+            {stats.total > 0 ? ` / ${formatBytes(stats.total)}` : ''}
+          </span>
+        ) : (
+          <span className="stat muted">Idle</span>
+        )}
         {busy ? (
           <>
             <span className="stat">

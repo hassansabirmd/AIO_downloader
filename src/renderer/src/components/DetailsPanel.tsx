@@ -246,6 +246,8 @@ function Trace({ trace }: { trace: HttpTraceEntry[] }) {
     <div>
       {trace.map((t, i) => {
         const headers = Object.entries(t.headers);
+        // The byte range tells the exchanges of one download apart at a glance.
+        const range = headers.find(([k]) => /^(range|content-range)$/i.test(k))?.[1] ?? '';
         return (
           <details className="trace-item" key={i}>
             <summary>
@@ -256,6 +258,7 @@ function Trace({ trace }: { trace: HttpTraceEntry[] }) {
               </span>
               <span className="mono">{t.method}</span>
               <span className="mono ellipsis grow">{t.url}</span>
+              {range ? <span className="mono muted small">{range.replace(/^bytes[= ]/, '')}</span> : null}
               <span className="muted">
                 {t.segment >= 0 ? `seg ${t.segment}` : 'probe'}
                 {t.ms ? ` · ${t.ms} ms` : ''}

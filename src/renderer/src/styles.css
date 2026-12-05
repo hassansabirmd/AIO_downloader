@@ -182,11 +182,30 @@ pre,
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px 18px;
+  align-items: start;
 }
 .grid3 {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px 18px;
+  align-items: start;
+}
+.grid2 > *,
+.grid3 > * {
+  min-width: 0;
+}
+/* Fluent selects and inputs have a fixed minimum width; inside a form grid they fill their cell instead. */
+.grid2 .fui-Select,
+.grid3 .fui-Select,
+.grid2 .fui-Select__select,
+.grid3 .fui-Select__select,
+.grid2 .fui-Input,
+.grid3 .fui-Input,
+.grow > .fui-Input,
+.grow > .fui-Select,
+.grow > .fui-Textarea {
+  min-width: 0;
+  width: 100%;
 }
 .row {
   display: flex;
@@ -403,30 +422,39 @@ pre,
 .twisty:hover {
   background: var(--colorNeutralBackground1Pressed);
 }
+/* Progress: a thin track with the figure next to it, so the text is readable at every fill level. */
 .bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.bar > .track {
   position: relative;
-  height: 16px;
-  border-radius: 4px;
+  flex: 1;
+  min-width: 36px;
+  height: 6px;
+  border-radius: 3px;
   background: var(--colorNeutralBackground5);
   overflow: hidden;
 }
-.bar > i {
+.bar > .track > i {
   position: absolute;
   inset: 0 auto 0 0;
   background: var(--colorBrandBackground);
-  border-radius: 4px;
-  transition: width 0.25s linear;
+  border-radius: 3px;
+  transition: width 0.15s linear;
 }
-.bar.done > i {
+.bar.done > .track > i {
   background: var(--colorPaletteGreenBackground3);
 }
-.bar.fail > i {
+.bar.fail > .track > i {
   background: var(--colorPaletteRedBackground3);
 }
-.bar.idle > i {
+.bar.idle > .track > i {
   background: var(--colorNeutralForeground4);
 }
-.bar.busy > i {
+.bar.busy > .track > i {
   width: 30% !important;
   animation: slide 1.2s ease-in-out infinite;
 }
@@ -439,16 +467,15 @@ pre,
   }
 }
 .bar > span {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 10.5px;
-  font-weight: 600;
-  color: var(--colorNeutralForeground1);
-  mix-blend-mode: normal;
-  text-shadow: 0 0 3px var(--colorNeutralBackground1);
+  flex: 0 1 auto;
+  min-width: 42px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: right;
+  font-size: 12px;
+  color: var(--colorNeutralForeground2);
+  font-variant-numeric: tabular-nums;
 }
 .status-dot {
   width: 8px;
@@ -656,7 +683,6 @@ pre,
 .statusbar .overall .bar {
   flex: 1;
   max-width: 360px;
-  height: 12px;
 }
 .statusbar .stat {
   display: flex;
@@ -682,10 +708,16 @@ pre,
 .dlg-scroll {
   max-height: min(62vh, 620px);
   overflow-y: auto;
+  overflow-x: hidden;
   padding: 2px 4px 2px 2px;
   display: flex;
   flex-direction: column;
   gap: 12px;
+}
+/* Wide content (format tables, long links) scrolls inside its own box, never the whole dialog. */
+.dlg-scroll > * {
+  min-width: 0;
+  flex-shrink: 0;
 }
 .hdr-row {
   display: grid;

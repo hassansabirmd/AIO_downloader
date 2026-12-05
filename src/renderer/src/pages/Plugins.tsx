@@ -204,7 +204,7 @@ function RemoteDialog(props: { onClose: (created: boolean) => void }) {
             <Button disabled={busy} onClick={() => props.onClose(false)}>
               Cancel
             </Button>
-            <Button appearance="primary" disabled={!ready || busy} icon={busy ? <Spinner size="tiny" /> : undefined} onClick={create}>
+            <Button appearance="primary" disabled={!ready} disabledFocusable={busy} icon={busy ? <Spinner size="tiny" /> : undefined} onClick={create}>
               {kind.oauth ? 'Sign in and create' : 'Create remote'}
             </Button>
           </DialogActions>
@@ -294,7 +294,7 @@ function CloudSection({ s }: { s: Settings }) {
                 <td>{r.type}</td>
                 <td>
                   <div className="row end">
-                    <Button size="small" disabled={testing === r.name} icon={testing === r.name ? <Spinner size="tiny" /> : <BeakerRegular />} onClick={() => void test(r.name)}>
+                    <Button size="small" disabledFocusable={testing === r.name} icon={testing === r.name ? <Spinner size="tiny" /> : <BeakerRegular />} onClick={() => void test(r.name)}>
                       Test
                     </Button>
                     <Button size="small" disabled={rc.defaultRemote === r.name} onClick={() => set({ defaultRemote: r.name })}>

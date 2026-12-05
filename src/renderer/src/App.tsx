@@ -36,7 +36,7 @@ import { HelpPage } from './pages/Help';
 const FILTERS: { id: FilterId; label: string; icon: ReactElement }[] = [
   { id: 'all', label: 'All downloads', icon: <ArrowDownloadRegular /> },
   { id: 'active', label: 'Active', icon: <PlayCircleRegular /> },
-  { id: 'waiting', label: 'Not started / paused', icon: <HourglassHalfRegular /> },
+  { id: 'waiting', label: 'Waiting', icon: <HourglassHalfRegular /> },
   { id: 'completed', label: 'Completed', icon: <CheckmarkCircleRegular /> },
   { id: 'failed', label: 'Failed', icon: <ErrorCircleRegular /> },
 ];

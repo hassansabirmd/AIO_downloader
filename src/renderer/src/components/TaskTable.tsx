@@ -64,9 +64,9 @@ function TaskRow(props: { row: Row; top: number; selected: boolean; onMouseDown:
           >
             {row.expanded ? <ChevronDownRegular /> : <ChevronRightRegular />}
           </button>
-        ) : row.depth === 0 ? (
+        ) : (
           <span style={{ width: 18, flexShrink: 0 }} />
-        ) : null}
+        )}
         <KindIcon task={t} />
         <span className="label" title={title}>
           {t.name || t.url}
@@ -79,7 +79,9 @@ function TaskRow(props: { row: Row; top: number; selected: boolean; onMouseDown:
       </div>
       <div className="cell" style={{ width: COLS.progress }}>
         <div className={`bar ${bar.cls}`}>
-          <i style={{ width: bar.fraction < 0 ? undefined : `${bar.fraction * 100}%` }} />
+          <div className="track">
+            <i style={{ width: bar.fraction < 0 ? undefined : `${bar.fraction * 100}%` }} />
+          </div>
           <span>{bar.label}</span>
         </div>
       </div>
