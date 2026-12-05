@@ -334,6 +334,12 @@ pre,
   flex-wrap: wrap;
   row-gap: 6px;
 }
+.toolbar .tb-group {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
 .toolbar .sep {
   width: 1px;
   height: 22px;
@@ -765,6 +771,27 @@ pre,
 .dlg-scroll > * {
   min-width: 0;
   flex-shrink: 0;
+}
+/* Edit dialog: status on top and the restart option below stay in view; only the tab body scrolls. */
+.edit-content {
+  display: flex !important;
+  flex-direction: column;
+  overflow: hidden !important;
+}
+.edit-content > * {
+  flex-shrink: 0;
+}
+.edit-content > .dlg-scroll {
+  flex: 0 1 auto;
+  min-height: 90px;
+}
+.edit-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--colorNeutralStroke2);
 }
 .hdr-row {
   display: grid;

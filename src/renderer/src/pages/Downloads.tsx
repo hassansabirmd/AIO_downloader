@@ -11,6 +11,7 @@ import {
   DeleteRegular,
   DismissCircleRegular,
   DocumentTextRegular,
+  EditRegular,
   FolderZipRegular,
   PanelBottomRegular,
   PauseRegular,
@@ -21,6 +22,7 @@ import { api } from '../api';
 import { buildRows, useApp } from '../store';
 import { attempt } from '../ui';
 import { DetailsPanel } from '../components/DetailsPanel';
+import { openEditDialog } from '../components/EditDialog';
 import { TaskTable } from '../components/TaskTable';
 
 /** Ids of the rows currently shown, in display order (used by Select All). */
@@ -40,6 +42,7 @@ function Toolbar() {
   const canPause = picked.some((t) => t.status === 'running' || t.status === 'queued');
   const canStop = picked.some((t) => t.status !== 'completed' && t.status !== 'canceled');
   const canRetry = picked.some((t) => t.status === 'failed' || t.status === 'canceled');
+  const canEdit = picked.some((t) => t.status !== 'completed');
   const has = picked.length > 0;
   const run = (p: Promise<unknown>) => void attempt(p);
 
@@ -96,6 +99,11 @@ function Toolbar() {
       <Tooltip content="Retry failed downloads in the selection" relationship="description">
         <Button appearance="subtle" icon={<ArrowSyncRegular />} disabled={!canRetry} onClick={() => run(api.retryTasks(selection))} aria-label="Retry" />
       </Tooltip>
+      <Tooltip content="Change the link, headers, cookies and other options of the selected downloads (Ctrl+E)" relationship="description">
+        <Button appearance="subtle" icon={<EditRegular />} disabled={!canEdit} onClick={() => openEditDialog(selection)}>
+          Edit
+        </Button>
+      </Tooltip>
       <Tooltip content="Remove from the list (Delete)" relationship="description">
         <Button appearance="subtle" icon={<DeleteRegular />} disabled={!has} onClick={() => open({ type: 'remove', ids: selection })} aria-label="Remove" />
       </Tooltip>
@@ -107,15 +115,18 @@ function Toolbar() {
         <Button appearance="subtle" icon={<ArrowDownRegular />} disabled={!has} onClick={() => run(api.moveTasks(selection, 'down'))} />
       </Tooltip>
       <div className="sep" />
-      <Button appearance="subtle" icon={<PlayRegular />} onClick={() => run(api.startAll())}>
-        Start all
-      </Button>
-      <Button appearance="subtle" icon={<PauseRegular />} onClick={() => run(api.pauseAll())}>
-        Pause all
-      </Button>
-      <Tooltip content="Remove completed downloads from the list (files stay on disk)" relationship="description">
-        <Button appearance="subtle" icon={<BroomRegular />} onClick={() => run(api.clearCompleted())} aria-label="Clear completed" />
-      </Tooltip>
+      {/* One unit, so a narrow window moves the three to the second row together. */}
+      <div className="tb-group">
+        <Button appearance="subtle" icon={<PlayRegular />} onClick={() => run(api.startAll())}>
+          Start all
+        </Button>
+        <Button appearance="subtle" icon={<PauseRegular />} onClick={() => run(api.pauseAll())}>
+          Pause all
+        </Button>
+        <Tooltip content="Remove completed downloads from the list (files stay on disk)" relationship="description">
+          <Button appearance="subtle" icon={<BroomRegular />} onClick={() => run(api.clearCompleted())} aria-label="Clear completed" />
+        </Tooltip>
+      </div>
       <div className="grow" />
       <SearchBox size="small" placeholder="Filter by name or link" value={search} onChange={(_, d) => useApp.getState().set({ search: d.value })} style={{ width: 220 }} />
       <Tooltip content="Toggle details panel (Ctrl+D)" relationship="label">

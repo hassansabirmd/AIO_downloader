@@ -22,6 +22,7 @@ Other guides: [Plugins](plugins.md) · [Scripting](scripting.md) ·
 - [Downloading media](#downloading-media)
 - [Multi-part sets](#multi-part-sets)
 - [Start now or download later](#start-now-or-download-later)
+- [Changing a download after it was added](#changing-a-download-after-it-was-added)
 - [Progress and details](#progress-and-details)
 - [Browser profiles](#browser-profiles)
 - [Site presets](#site-presets)
@@ -112,7 +113,7 @@ Everything about the HTTP request:
 |---|---|
 | Method | GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS, or any custom method. |
 | Payload | None, JSON, form (URL-encoded) or raw text, with an optional Content-Type override. |
-| Headers | Name/value rows; each can be switched off without deleting it. Pasting a block of `Name: value` lines (as copied from browser developer tools) into a name box adds them all. |
+| Headers | Name/value rows; each can be switched off without deleting it. Several headers can be [pasted at once](#pasting-headers). |
 | User-Agent, Referer | Shortcuts for the two most common headers. |
 | Cookies | A `Cookie:` header value, a Netscape `cookies.txt`, or the JSON export of a browser extension. From the two file formats only the cookies that belong to the host of each link are sent; a plain header value is sent as it is. |
 | Browser profile | Use the login of a [browser profile](#browser-profiles). |
@@ -127,6 +128,42 @@ because such a request cannot be split into ranges.
 **Import from cURL** (*Ctrl+Shift+V*) fills all of this from a `curl` command, for example
 one copied with *Copy as cURL* in a browser's network panel. Bash, cmd and PowerShell
 quoting are understood.
+
+#### Pasting headers
+
+Headers copied from a browser's developer tools, a proxy or an app log do not have to be
+typed row by row. Either press **Paste headers…** below the rows (the box opens with the
+clipboard text when that already holds headers) or paste straight into any name or value
+box. Two layouts are understood, and they may come with blank lines, a request line or
+indentation:
+
+```
+Accept-Encoding:
+gzip
+Connection:
+Keep-Alive
+Host:
+example.com
+User-Agent:
+Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36
+```
+
+```
+Accept-Encoding: gzip
+Referer: https://example.com/page
+```
+
+- A header that is already in the list under the same name gets the pasted value, so
+  pasting a fresh copy of a request updates the old rows instead of doubling them.
+- HTTP/2 pseudo headers (`:authority`, `:method`, `:path`, `:scheme`) are left out.
+- `Connection`, `Content-Length`, `Transfer-Encoding`, `Keep-Alive`, `Upgrade`, `Expect`
+  and `TE` describe one connection or one request body. The downloader sets them itself
+  for every connection, so they stay in the list but are not sent as typed.
+- A `Host` header is sent as given. If it names another host than the link (headers
+  copied from a different request), the server will usually refuse; the log of the
+  download says so, and removing the row fixes it.
+- `Accept-Encoding` is sent as given. Should the server then compress the file, the
+  download falls back to one connection, because compressed parts cannot be put together.
 
 ### Download options
 
@@ -274,6 +311,56 @@ modification date that the file has not changed in between. Unfinished downloads
 restart of the app, and *Continue unfinished downloads when the app starts* resumes them
 automatically.
 
+## Changing a download after it was added
+
+Everything that can be set in the add dialogs can still be changed while a download is in
+the list and not finished: the link, the request (method, headers, cookies, payload,
+profile, proxy), the download options, the media format, the destination and the plugins.
+Typical uses: a download failed because of a wrong header or cookie, a signed link
+expired, the file should get another name or go to another folder.
+
+Select one or more downloads and open **Edit options** with any of these:
+
+- right-click → *Edit options…*
+- the **Edit** button in the toolbar
+- *Downloads → Edit Options of Selected…* or *Ctrl+E*
+- the *Edit…* button on the *Options* tab of the details panel
+
+The dialog has the same tabs as the add dialog, with the error message of a failed
+download on top. Three buttons close it:
+
+| Button | Effect |
+|---|---|
+| Save | Stores the changes. A failed, paused or not started download stays as it is until you start it. |
+| Save and start / Save and retry | Stores the changes and starts the downloads right away. |
+| Cancel | Changes nothing. |
+
+What happens to the work already done:
+
+- **A running download** is stopped for a moment and continues with the new options.
+- **Partial data is kept.** A file download continues where it stopped, also after its
+  link was replaced, as long as the server still offers the same file (same size and
+  ETag or modification date). Otherwise it starts again by itself.
+- **Steps that already finished are not repeated.** If the file is downloaded and only
+  the checksum, the archive password, the script or the upload failed, correcting that
+  option and retrying continues from there without downloading again. A file name given
+  now is used when the file is saved.
+- **Download again from the beginning** discards the data and repeats every step with
+  the new options. Changing the engine (built-in ↔ aria2c) always does this, because
+  one engine cannot continue the partial data of the other.
+- A changed folder moves the partial data along.
+
+**Several downloads at once.** The dialog shows the values of the first one, and only
+what you change is applied to all of them. Changing the headers of twenty failed
+downloads leaves each one's link, name, Referer and everything else alone.
+
+**Groups.** Editing a multi-part set applies the request, connections and speed limit to
+all its parts, and the checksum, unpacking and destination to the joined file. To replace
+the link of a single part, expand the set and edit that part. Editing a playlist applies
+to all entries that are not finished yet.
+
+A finished download cannot be edited; add its link again instead.
+
 ## Progress and details
 
 The list shows for every download: name, status, current stage, progress bar, size, speed,
@@ -289,7 +376,7 @@ The details panel has one tab per aspect:
 | HTTP trace | Every request and response: method, URL, status, byte range, timing, redirect chain, request and response headers. |
 | Log | The log of this download with a level filter, including the command lines of external tools. |
 | Files | The resulting files with size, checksums, local path, remote location and script metadata. |
-| Options | The settings the download was added with. |
+| Options | The settings the download currently has, with an *Edit…* button to [change them](#changing-a-download-after-it-was-added). |
 
 The status bar and the taskbar button show the progress of the whole batch.
 

@@ -1,6 +1,7 @@
-import { useEffect, useState, type ReactElement, type ReactNode } from 'react';
-import { Button, Checkbox, Field, Input, Tooltip } from '@fluentui/react-components';
-import { AddRegular, DeleteRegular, FolderOpenRegular } from '@fluentui/react-icons';
+import { useEffect, useMemo, useState, type ReactElement, type ReactNode } from 'react';
+import { Button, Checkbox, Field, Input, Textarea, Tooltip } from '@fluentui/react-components';
+import { AddRegular, ClipboardPasteRegular, DeleteRegular, FolderOpenRegular } from '@fluentui/react-icons';
+import { mergeHeaders, parseHeaderText, TRANSPORT_HEADERS } from '@shared/headers';
 import type { HeaderPair } from '@shared/types';
 import { formatBytes, parseSize } from '@shared/util';
 import { api } from '../api';
@@ -120,21 +121,35 @@ export function PathField(props: { label: string; hint?: string; value: string; 
   );
 }
 
-/** Editable list of request headers with an enable checkbox per row and raw paste support. */
+/**
+ * Editable list of request headers with an enable checkbox per row. Copied header text can be
+ * pasted into any box or into the "Paste headers" box; see parseHeaderText for the layouts.
+ */
 export function HeadersEditor(props: { value: HeaderPair[]; onChange: (v: HeaderPair[]) => void }) {
   const rows = props.value;
+  /** Text of the "Paste headers" box; null = closed. */
+  const [bulk, setBulk] = useState<string | null>(null);
   const update = (i: number, patch: Partial<HeaderPair>) => props.onChange(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)));
-  const pasteRaw = (text: string): boolean => {
-    // "Name: value" lines pasted from DevTools are split into rows.
-    const lines = text.split(/\r?\n/).filter((l) => /^[\w!#$%&'*+.^`|~-]+\s*:/.test(l.trim()));
-    if (lines.length < 2 && !(lines.length === 1 && text.includes('\n'))) return false;
-    const parsed = lines.map((l) => {
-      const idx = l.indexOf(':');
-      return { name: l.slice(0, idx).trim(), value: l.slice(idx + 1).trim(), enabled: true };
-    });
-    props.onChange([...rows.filter((r) => r.name || r.value), ...parsed]);
+  const found = useMemo(() => (bulk ? parseHeaderText(bulk) : []), [bulk]);
+  const managed = rows.filter((r) => r.enabled !== false && TRANSPORT_HEADERS.has(r.name.trim().toLowerCase())).map((r) => r.name.trim());
+
+  /** Several pasted lines become rows; a single "Name: value" line fills the row when it lands in a name box. */
+  const pasteInto = (i: number, where: 'name' | 'value', text: string): boolean => {
+    const several = /[\r\n]/.test(text.trim());
+    if (!several && where === 'value') return false;
+    const parsed = parseHeaderText(text);
+    if (!parsed.length) return false;
+    if (several) props.onChange(mergeHeaders(rows, parsed));
+    else update(i, parsed[0].value ? { name: parsed[0].name, value: parsed[0].value } : { name: parsed[0].name });
     return true;
   };
+  const openBulk = async () => {
+    if (bulk !== null) return setBulk(null);
+    // Show what is on the clipboard right away when it holds headers.
+    const clip = await api.readClipboard().catch(() => '');
+    setBulk(parseHeaderText(clip).length ? clip : '');
+  };
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
       {rows.map((h, i) => (
@@ -146,19 +161,68 @@ export function HeadersEditor(props: { value: HeaderPair[]; onChange: (v: Header
             className="mono"
             onChange={(_, d) => update(i, { name: d.value })}
             onPaste={(e) => {
-              if (pasteRaw(e.clipboardData.getData('text'))) e.preventDefault();
+              if (pasteInto(i, 'name', e.clipboardData.getData('text'))) e.preventDefault();
             }}
           />
-          <Input value={h.value} placeholder="Value" className="mono" onChange={(_, d) => update(i, { value: d.value })} />
+          <Input
+            value={h.value}
+            placeholder="Value"
+            className="mono"
+            onChange={(_, d) => update(i, { value: d.value })}
+            onPaste={(e) => {
+              if (pasteInto(i, 'value', e.clipboardData.getData('text'))) e.preventDefault();
+            }}
+          />
           <Button appearance="subtle" icon={<DeleteRegular />} aria-label="Remove header" onClick={() => props.onChange(rows.filter((_, j) => j !== i))} />
         </div>
       ))}
-      <div className="row">
+      <div className="row wrap">
         <Button size="small" icon={<AddRegular />} onClick={() => props.onChange([...rows, { name: '', value: '', enabled: true }])}>
           Add header
         </Button>
-        <span className="muted small">Tip: paste several "Name: value" lines into a name box to add them all.</span>
+        <Button size="small" icon={<ClipboardPasteRegular />} onClick={() => void openBulk()}>
+          Paste headers…
+        </Button>
+        <span className="muted small">Copied headers can also be pasted straight into a name or value box.</span>
       </div>
+      {bulk !== null && (
+        <div className="subtle-box" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <Field label="Headers to add" hint={'One "Name: value" per line, or the name on one line and its value on the next, as copied from developer tools. A header that is already in the list gets the new value.'}>
+            <Textarea
+              className="mono"
+              rows={7}
+              resize="vertical"
+              autoFocus
+              aria-label="Headers to add"
+              value={bulk}
+              placeholder={'Accept-Encoding:\ngzip\nUser-Agent:\nMozilla/5.0 (Windows NT 10.0; Win64; x64)\n\nor\n\nReferer: https://example.com/'}
+              onChange={(_, d) => setBulk(d.value)}
+            />
+          </Field>
+          <div className="row">
+            <span className="muted small grow ellipsis">{found.length ? `Found: ${found.map((f) => f.name).join(', ')}` : bulk.trim() ? 'No headers found in this text yet.' : ''}</span>
+            <Button size="small" onClick={() => setBulk(null)}>
+              Close
+            </Button>
+            <Button
+              size="small"
+              appearance="primary"
+              disabled={!found.length}
+              onClick={() => {
+                props.onChange(mergeHeaders(rows, found));
+                setBulk(null);
+              }}
+            >
+              {found.length ? `Add ${found.length} header${found.length === 1 ? '' : 's'}` : 'Add headers'}
+            </Button>
+          </div>
+        </div>
+      )}
+      {managed.length > 0 && (
+        <span className="muted small">
+          {managed.join(', ')}: set by the downloader for every connection, so {managed.length === 1 ? 'this value is' : 'these values are'} not sent as typed.
+        </span>
+      )}
     </div>
   );
 }

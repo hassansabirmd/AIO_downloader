@@ -8,6 +8,7 @@ import { useApp } from '../store';
 import { attempt, copyText, notify } from '../ui';
 import { AddLinksDialog } from './AddLinksDialog';
 import { AddMediaDialog } from './AddMediaDialog';
+import { EditDialog } from './EditDialog';
 import { MultipartDialog } from './MultipartDialog';
 
 const close = () => useApp.getState().openDialog(null);
@@ -323,6 +324,7 @@ export function Dialogs() {
       {dialog?.type === 'about' && <AboutDialog />}
       {dialog?.type === 'update' && <UpdateDialog />}
       {dialog?.type === 'remove' && <RemoveDialog ids={dialog.ids} />}
+      {dialog?.type === 'edit' && <EditDialog key={dialog.ids.join(',')} ids={dialog.ids} />}
       <CountdownDialog />
     </>
   );

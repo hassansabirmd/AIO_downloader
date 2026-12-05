@@ -22,6 +22,7 @@ import { countByFilter, useApp, type FilterId, type PageId } from './store';
 import { attempt, notify, ToastHost, useDarkMode } from './ui';
 import { StatusBar } from './components/StatusBar';
 import { Dialogs } from './components/Dialogs';
+import { openEditDialog } from './components/EditDialog';
 import { DownloadsPage, visibleRowIds } from './pages/Downloads';
 import { SettingsPage } from './pages/Settings';
 import { ProfilesPage } from './pages/Profiles';
@@ -103,6 +104,10 @@ function handleMenuAction(action: MenuAction): void {
       break;
     case 'remove-selected':
       if (s.selection.length) s.openDialog({ type: 'remove', ids: s.selection });
+      break;
+    case 'edit-selected':
+      s.setPage('downloads');
+      openEditDialog(s.selection);
       break;
     case 'retry-failed': {
       const ids = Object.values(s.tasks)

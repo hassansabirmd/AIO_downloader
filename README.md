@@ -27,7 +27,8 @@ your own script, uploaded to cloud storage and recorded in a spreadsheet.
 - Segmented downloads over several connections with resume, retries and speed limits
 - Any HTTP method (GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS, custom) with JSON, form or
   raw payload
-- Custom headers and cookies (header string, cookies.txt, JSON export), proxy (HTTP, SOCKS5)
+- Custom headers and cookies (header string, cookies.txt, JSON export), proxy (HTTP, SOCKS5);
+  a whole set of headers copied from developer tools can be pasted in one go
 - **Browser profiles**: log in to a site once in a built-in browser window; downloads reuse
   the saved session, optionally through the browser's own network stack
 - Import a request from a **cURL command**; copy any download back out as cURL
@@ -40,6 +41,9 @@ your own script, uploaded to cloud storage and recorded in a spreadsheet.
 
 - Start now, or *download later*: links are added to the list with their size checked, and
   nothing is transferred until you start them
+- **Edit after adding**: change the link, headers, cookies, name, destination and every
+  other option of downloads that are already in the list, one or many at once, then retry
+  or continue; partial data and finished steps are kept
 - Per download: stage pipeline, segment map, per-connection table, speed graph, HTTP trace,
   log, resulting files
 - Overall progress, speed and time left for the whole batch, also on the taskbar button

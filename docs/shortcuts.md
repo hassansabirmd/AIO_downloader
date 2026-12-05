@@ -18,6 +18,7 @@
 | Ctrl+Shift+P | Pause all |
 | Ctrl+Enter | Start the selected downloads |
 | Ctrl+. | Pause the selected downloads |
+| Ctrl+E | Edit the options of the selected downloads (link, headers, cookies, name, destination …) |
 | Ctrl+R | Retry all failed downloads |
 | Delete | Remove the selected downloads (asks first) |
 

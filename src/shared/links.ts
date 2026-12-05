@@ -149,3 +149,8 @@ export function describeLinks(entries: { url: string; name?: string }[]): { tota
   const hosts = [...counts].map(([host, n]) => ({ host, count: n })).sort((a, b) => b.count - a.count || (a.host < b.host ? -1 : a.host > b.host ? 1 : 0));
   return { total: entries.length, hosts };
 }
+
+/** Links only aria2c can fetch: FTP, SFTP, magnet links, torrent and metalink files. */
+export function needsAria2(url: string): boolean {
+  return /^(magnet:|ftp:|ftps:|sftp:)/i.test(url) || /\.(torrent|metalink|meta4)(\?.*)?$/i.test(url);
+}

@@ -487,6 +487,41 @@ async function main() {
     await shot('media-completed-log');
   }, ['yt-dlp', 'ffmpeg', 'ffprobe']);
 
+  await scenario('media: format and request are edited before the download starts', async () => {
+    await clearList();
+    await openAdd(/Media: m3u8/);
+    await dialog().getByLabel('Links', { exact: true }).fill(`${url}/static/show/master.m3u8?needheader=X-Playback-Token:tok-888`);
+    await dialog().getByRole('button', { name: 'Download later' }).click();
+    await dialog().waitFor({ state: 'detached' });
+    // Without the header the server refuses already the look at the stream.
+    const held = await waitTask('master', (t) => t.status === 'held' && !t.probing && !!t.probe, 'checked');
+    assert(!held.probe.ok, 'the probe should have been refused without the token header');
+
+    await row('master').click({ button: 'right' });
+    await page.getByRole('menuitem', { name: /Edit options/ }).click();
+    await dialog().waitFor();
+    for (const name of ['Link', /^Request/, /^Format and codecs/, /^Subtitles/, 'Advanced', 'Save / after download']) await dialog().getByRole('tab', { name }).waitFor();
+    await dialog().getByRole('tab', { name: /^Format and codecs/ }).click();
+    await dialog().getByLabel('Container').selectOption('mkv');
+    await shot('edit-dialog-media-format');
+    await dialog().getByRole('tab', { name: /^Request/ }).click();
+    await dialog().getByRole('button', { name: /Add header/i }).click();
+    await dialog().getByPlaceholder('Header name').last().fill('X-Playback-Token');
+    await dialog().getByPlaceholder('Value').last().fill('tok-888');
+    await dialog().getByRole('tab', { name: 'Advanced' }).click();
+    await dialog().getByLabel('Output name template').fill('edited show.%(ext)s');
+    server.reset();
+    await dialog().getByRole('button', { name: 'Save and start' }).click();
+    await dialog().waitFor({ state: 'detached' });
+    const done = await waitDone('master', 120_000);
+    const video = done.outputs.find((o) => /\.mkv$/.test(o.savedTo));
+    assert(video, `no mkv file among ${done.outputs.map((o) => o.name).join(', ')}`);
+    assertEqual(path.basename(video.savedTo), 'edited show.mkv', 'file name from the edited template');
+    assert(Math.abs(probeMedia(video.savedTo).duration - 10) < 1, 'duration of the downloaded video');
+    const media = server.requests.filter((r) => r.url.includes('/static/show/'));
+    assert(media.length > 5 && media.every((r) => r.headers['x-playback-token'] === 'tok-888'), 'the header added in the edit dialog was not sent with every media request');
+  }, ['yt-dlp', 'ffmpeg', 'ffprobe']);
+
   await scenario('media: custom codecs (re-encode) and container', async () => {
     await clearList();
     await openAdd(/Media: m3u8/);
@@ -606,6 +641,164 @@ async function main() {
     const again = await waitTask('nothing.bin', (t) => t.status === 'failed' && t.attempts > failed.attempts, 'failed after the retry');
     assert(/404/.test(again.error), `error text after the retry: ${again.error}`);
     await gotoPage('All downloads');
+    await call('setSettings', { network: { retries: 8, retryDelayMs: 1500 } });
+  });
+
+  await scenario('edit a failed download: pasted headers fix it, save and retry', async () => {
+    await clearList();
+    server.reset();
+    await call('setSettings', { network: { retries: 1, retryDelayMs: 100 } });
+    await openAdd(/Links \(any file\)/);
+    await dialog().getByLabel('Links', { exact: true }).fill(`${url}/file/members-only.bin?size=600000&seed=71&needheader=X-Token:good`);
+    await dialog().getByRole('tab', { name: /^Request/ }).click();
+    await dialog().getByRole('button', { name: /Add header/i }).click();
+    await dialog().getByPlaceholder('Header name').last().fill('X-Token');
+    await dialog().getByPlaceholder('Value').last().fill('expired');
+    await dialog().getByRole('button', { name: 'Start now' }).click();
+    await dialog().waitFor({ state: 'detached' });
+    const failed = await waitTask('members-only.bin', (t) => t.status === 'failed', 'failed');
+    assert(/403/.test(failed.error), `error text: ${failed.error}`);
+
+    // The options of the failed download open from its context menu, with the reason on top.
+    await row('members-only.bin').click({ button: 'right' });
+    await page.getByRole('menuitem', { name: /Edit options/ }).click();
+    await dialog().waitFor();
+    await dialog().getByText(/403/).first().waitFor();
+    assert((await dialog().getByLabel('Link', { exact: true }).inputValue()).includes('members-only.bin'), 'the link of the download should be shown');
+    await shot('edit-dialog-link');
+    await dialog().getByRole('tab', { name: /^Request/ }).click();
+    assertEqual(await dialog().getByPlaceholder('Value').first().inputValue(), 'expired', 'header value as it was added');
+
+    // Headers copied with the name on one line and the value on the next.
+    const host = new URL(url).host;
+    const agent = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36';
+    await dialog().getByRole('button', { name: /Paste headers/ }).click();
+    await dialog().getByLabel('Headers to add').fill(['Accept-Encoding:', 'gzip', 'Connection:', 'Keep-Alive', 'Host:', host, 'User-Agent:', agent, 'X-Token:', 'good'].join('\n'));
+    await dialog().getByText(/Found: Accept-Encoding, Connection, Host, User-Agent, X-Token/).waitFor();
+    await shot('edit-dialog-paste-headers');
+    await dialog().getByRole('button', { name: 'Add 5 headers' }).click();
+    const names = await dialog().getByPlaceholder('Header name').evaluateAll((els) => els.map((e) => e.value));
+    assertEqual(names.join(', '), 'Accept-Encoding, Connection, Host, User-Agent, X-Token', 'header rows after the paste');
+    const values = await dialog().getByPlaceholder('Value').evaluateAll((els) => els.map((e) => e.value));
+    assertEqual(values.join(' | '), ['gzip', 'Keep-Alive', host, agent, 'good'].join(' | '), 'header values after the paste');
+    await shot('edit-dialog-request');
+
+    server.reset();
+    await dialog().getByRole('button', { name: 'Save and retry' }).click();
+    await dialog().waitFor({ state: 'detached' });
+    const done = await waitDone('members-only.bin');
+    assertEqual(fileHash(done.outputs[0].savedTo), sha256(content(600_000, 71)), 'members-only.bin SHA-256');
+    assert(server.requests.length > 0, 'the retry should have asked the server again');
+    for (const r of server.requests) {
+      assertEqual(r.headers['x-token'], 'good', 'corrected header');
+      assertEqual(r.headers['accept-encoding'], 'gzip', 'pasted Accept-Encoding');
+      assertEqual(r.headers['user-agent'], agent, 'pasted User-Agent');
+    }
+    await call('setSettings', { network: { retries: 8, retryDelayMs: 1500 } });
+  });
+
+  await scenario('edit a paused download: new link and name, the data is kept', async () => {
+    await clearList();
+    server.reset();
+    await openAdd(/Links \(any file\)/);
+    await dialog().getByLabel('Links', { exact: true }).fill(`${url}/file/expiring-link.bin?size=9000000&seed=72&throttle=300000`);
+    await dialog().getByRole('button', { name: 'Start now' }).click();
+    await dialog().waitFor({ state: 'detached' });
+    await waitTask('expiring-link.bin', (t) => t.status === 'running' && t.progress.fraction > 0.2, 'running');
+    await row('expiring-link.bin').click();
+    await toolbar().getByRole('button', { name: 'Pause', exact: true }).click();
+    const paused = await waitTask('expiring-link.bin', (t) => t.status === 'paused', 'paused');
+
+    await toolbar().getByRole('button', { name: 'Edit', exact: true }).click();
+    await dialog().waitFor();
+    await dialog().getByLabel('Link', { exact: true }).fill(`${url}/file/fresh-link.bin?size=9000000&seed=72`);
+    await dialog().getByRole('tab', { name: 'Download options' }).click();
+    await dialog().getByLabel('File name').fill('renamed after adding.bin');
+    // "Name: value" lines pasted straight into a name box become rows of their own.
+    await dialog().getByRole('tab', { name: /^Request/ }).click();
+    await dialog().getByRole('button', { name: /Add header/i }).click();
+    await dialog()
+      .getByPlaceholder('Header name')
+      .last()
+      .evaluate((el, text) => {
+        const data = new DataTransfer();
+        data.setData('text/plain', text);
+        el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+      }, 'Referer: https://portal.example/files\r\nX-Session: abc123\r\n');
+    await dialog().getByPlaceholder('Header name').nth(1).waitFor();
+    const names = await dialog().getByPlaceholder('Header name').evaluateAll((els) => els.map((e) => e.value));
+    assertEqual(names.join(', '), 'Referer, X-Session', 'rows after pasting into a name box');
+    await dialog().getByText('The data downloaded so far is kept.').waitFor();
+    await shot('edit-dialog-paused');
+
+    server.reset();
+    await dialog().getByRole('button', { name: 'Save and start' }).click();
+    await dialog().waitFor({ state: 'detached' });
+    const done = await waitDone('renamed after adding.bin');
+    assertEqual(path.basename(done.outputs[0].savedTo), 'renamed after adding.bin', 'file name given in the edit dialog');
+    assertEqual(fileHash(done.outputs[0].savedTo), sha256(content(9_000_000, 72)), 'SHA-256 after the link was replaced');
+    assert(server.requests.length > 0 && server.requests.every((r) => r.url.includes('fresh-link.bin')), 'only the new link should be asked');
+    for (const r of server.requests) {
+      assertEqual(r.headers.referer, 'https://portal.example/files', 'pasted Referer');
+      assertEqual(r.headers['x-session'], 'abc123', 'pasted X-Session');
+    }
+    // The download went on from the data of the old link instead of starting at byte 0.
+    const ranges = server.requests.map((r) => String(r.headers.range || '')).filter((r) => r !== 'bytes=0-0');
+    assert(ranges.length > 0 && ranges.every((r) => /^bytes=\d+-\d+$/.test(r)), `requests after the edit: ${ranges.join(', ')}`);
+    assert(!ranges.some((r) => r.startsWith('bytes=0-')), `a request started at byte 0 again: ${ranges.join(', ')}`);
+    const lines = (await call('getTaskDetails', done.id)).log.map((l) => l.message);
+    assert(lines.some((m) => /options changed: link/.test(m)), 'the task log should record the edit');
+    const resumed = lines.filter((m) => /resuming segmented download/.test(m));
+    assert(resumed.length > 0, `the engine should have resumed: ${lines.slice(-8).join(' / ')}`);
+  });
+
+  await scenario('edit several downloads at once from the menu', async () => {
+    await clearList();
+    server.reset();
+    await call('setSettings', { network: { retries: 1, retryDelayMs: 100 } });
+    await openAdd(/Links \(any file\)/);
+    await dialog()
+      .getByLabel('Links', { exact: true })
+      .fill([1, 2, 3].map((i) => `${url}/file/batch-${i}.bin?size=200000&seed=${80 + i}&needcookie=session:fresh`).join('\n'));
+    await dialog().getByRole('tab', { name: /^Request/ }).click();
+    await dialog().getByLabel('Cookies').fill('session=stale');
+    await dialog().getByLabel('Referer').fill('https://portal.example/batch');
+    await dialog().getByRole('button', { name: 'Start now' }).click();
+    await dialog().waitFor({ state: 'detached' });
+    for (const i of [1, 2, 3]) await waitTask(`batch-${i}.bin`, (t) => t.status === 'failed', 'failed');
+
+    await row('batch-1.bin').click();
+    await row('batch-3.bin').click({ modifiers: ['Shift'] });
+    await app.evaluate(({ Menu }) => {
+      const find = (items, re) => {
+        for (const i of items) {
+          if (re.test(i.label.replace('&', ''))) return i;
+          const hit = i.submenu ? find(i.submenu.items, re) : null;
+          if (hit) return hit;
+        }
+        return null;
+      };
+      find(Menu.getApplicationMenu().items, /^Edit Options of Selected/).click();
+    });
+    await dialog().getByText('Edit options of 3 downloads').waitFor();
+    assertEqual(await dialog().getByLabel('Cookies').inputValue(), 'session=stale', 'cookies as they were added');
+    await dialog().getByLabel('Cookies').fill('session=fresh');
+    await shot('edit-dialog-several');
+    server.reset();
+    await dialog().getByRole('button', { name: 'Save and retry' }).click();
+    await dialog().waitFor({ state: 'detached' });
+    for (const i of [1, 2, 3]) {
+      const done = await waitDone(`batch-${i}.bin`);
+      assertEqual(fileHash(done.outputs[0].savedTo), sha256(content(200_000, 80 + i)), `batch-${i}.bin SHA-256`);
+      assertEqual(done.request.referer, 'https://portal.example/batch', 'a field that was not edited');
+    }
+    assert(server.requests.every((r) => r.headers.cookie === 'session=fresh'), 'every request should carry the corrected cookie');
+    // A finished download has nothing left to edit.
+    await row('batch-2.bin').click();
+    await toolbar().locator('button:disabled', { hasText: 'Edit' }).waitFor();
+    await row('batch-2.bin').click({ button: 'right' });
+    await page.locator('[role="menuitem"][aria-disabled="true"]', { hasText: 'Edit options' }).waitFor();
+    await page.keyboard.press('Escape');
     await call('setSettings', { network: { retries: 8, retryDelayMs: 1500 } });
   });
 
@@ -750,6 +943,34 @@ async function main() {
         assertEqual(outside.join(' | '), '', `outside the window on "${label}"`);
         await shot(`small-${label.toLowerCase().replace(/ /g, '-')}`);
       }
+      // The tallest dialog (edit options with an error on top) must keep its buttons reachable.
+      await gotoPage('All downloads');
+      await call('setSettings', { network: { retries: 1, retryDelayMs: 100 } });
+      await call('addTasks', [{ kind: 'file', url: `${url}/missing/small-window.bin` }], { start: true });
+      await waitTask('small-window.bin', (t) => t.status === 'failed', 'failed');
+      await page.getByPlaceholder('Filter by name or link').fill('small-window');
+      await row('small-window.bin').click();
+      await toolbar().getByRole('button', { name: 'Edit', exact: true }).click();
+      await dialog().waitFor();
+      await dialog().getByRole('tab', { name: /^Request/ }).click();
+      await dialog().getByRole('button', { name: /Paste headers/ }).click();
+      await dialog().getByLabel('Headers to add').waitFor();
+      await sleep(300);
+      const box = await page.evaluate(() => {
+        const r = document.querySelector('[role="dialog"]').getBoundingClientRect();
+        const save = [...document.querySelectorAll('[role="dialog"] button')].find((b) => b.textContent === 'Save and retry').getBoundingClientRect();
+        const foot = document.querySelector('[role="dialog"] .edit-foot').getBoundingClientRect();
+        return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, saveBottom: save.bottom, saveTop: save.top, footBottom: foot.bottom, w: window.innerWidth, h: window.innerHeight };
+      });
+      assert(box.footBottom <= box.saveTop + 1, `the restart option is hidden behind the buttons or scrolled away: ${JSON.stringify(box)}`);
+      assert(box.top >= 0 && box.bottom <= box.h + 1 && box.left >= 0 && box.right <= box.w + 1, `the edit dialog leaves the window: ${JSON.stringify(box)}`);
+      assert(box.saveBottom <= box.h, `the buttons of the edit dialog are below the window: ${JSON.stringify(box)}`);
+      await shot('small-edit-dialog');
+      await page.keyboard.press('Escape');
+      await dialog().waitFor({ state: 'detached' });
+      await page.getByPlaceholder('Filter by name or link').fill('');
+      await call('removeTasks', [(await taskByName('small-window.bin')).id], false);
+      await call('setSettings', { network: { retries: 8, retryDelayMs: 1500 } });
     } finally {
       await resize(size[0], size[1]);
       await page.waitForFunction((w) => window.innerWidth >= w - 20, size[0]);

@@ -30,6 +30,7 @@ import type {
   TaskEdit,
   TaskStatus,
 } from '@shared/types';
+import { needsAria2 } from '@shared/links';
 import { deepMerge, fileNameFromUrl, quoteArgs, redactHeaders, sanitizeFileName, sanitizeRelDir, splitExt, uid } from '@shared/util';
 import { describeError, encodeBody } from '../engines/http/client';
 import {
@@ -86,7 +87,7 @@ const TRACE_LIMIT = 400;
 
 export function pickEngine(kind: 'file' | 'media', url: string, requested: EngineId | 'auto' | undefined, fallback: 'http' | 'aria2'): EngineId {
   if (kind === 'media') return 'ytdlp';
-  if (/^(magnet:|ftp:|ftps:|sftp:)/i.test(url) || /\.(torrent|metalink|meta4)(\?.*)?$/i.test(url)) return 'aria2';
+  if (needsAria2(url)) return 'aria2';
   if (requested && requested !== 'auto' && requested !== 'none' && requested !== 'ytdlp') return requested;
   return fallback;
 }
@@ -1276,6 +1277,9 @@ export class DownloadManager extends EventEmitter {
         await Promise.allSettled(waits);
       }
 
+      // What the user stopped or what ended on its own meanwhile is not started again.
+      for (const t of targets) if (t.status !== 'paused' && t.status !== 'queued') resume.delete(t.id);
+
       const selected = new Set(rootIds);
       for (const root of roots) {
         // A member that was picked together with its group is changed through the group.
@@ -1427,7 +1431,15 @@ export class DownloadManager extends EventEmitter {
     } else {
       if (stale && !done('download')) task.probe = null;
       const work = this.workDir(task);
-      if (work !== oldWork && (await exists(oldWork))) await this.moveWorkDir(task, oldWork, work);
+      if (work !== oldWork && (await exists(oldWork))) {
+        try {
+          await this.moveWorkDir(task, oldWork, work);
+        } catch (err) {
+          // Without its data the download simply starts again in the new place.
+          this.deps.services.logger.forTask(task.id).warn(`the partial data could not be moved to ${work}: ${describeError(err)}`);
+          await fs.promises.rm(oldWork, { recursive: true, force: true }).catch(() => {});
+        }
+      }
     }
 
     task.stages = this.planStages(task);

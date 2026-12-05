@@ -23,7 +23,8 @@ export type DialogState =
   | { type: 'curl' }
   | { type: 'about' }
   | { type: 'update' }
-  | { type: 'remove'; ids: string[] };
+  | { type: 'remove'; ids: string[] }
+  | { type: 'edit'; ids: string[] };
 
 export interface AppState {
   ready: boolean;

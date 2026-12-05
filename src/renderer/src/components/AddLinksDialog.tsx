@@ -1,15 +1,16 @@
 import { useMemo, useState } from 'react';
-import { Button, Checkbox, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Field, Input, MessageBar, MessageBarActions, MessageBarBody, Select, Spinner, Tab, TabList, Textarea } from '@fluentui/react-components';
+import { Button, Checkbox, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Field, MessageBar, MessageBarActions, MessageBarBody, Select, Spinner, Tab, TabList, Textarea } from '@fluentui/react-components';
 import { ClipboardPasteRegular, DocumentTextRegular, SearchInfoRegular } from '@fluentui/react-icons';
 import { defaultFileOptions, defaultPost, defaultRequest } from '@shared/defaults';
 import { describeLinks, isMediaUrl, parseLinks } from '@shared/links';
 import { groupParts, type PartGroup } from '@shared/patterns';
-import type { CurlParseResult, FileOptions, HashAlgo, NewTaskSpec, PostOptions, ProbeInfo, RequestOptions, Settings } from '@shared/types';
+import type { CurlParseResult, FileOptions, NewTaskSpec, PostOptions, ProbeInfo, RequestOptions, Settings } from '@shared/types';
 import { deepMerge, formatBytes } from '@shared/util';
 import { api } from '../api';
 import { useApp } from '../store';
 import { attempt, notify } from '../ui';
-import { errorText, SizeField } from './common';
+import { errorText } from './common';
+import { FileOptionsEditor, type EngineChoice } from './FileOptionsEditor';
 import { PostEditor, RequestEditor } from './RequestEditor';
 
 export function initialPost(settings: Settings): PostOptions {
@@ -64,7 +65,7 @@ export function AddLinksDialog(props: { prefill?: CurlParseResult; text?: string
   const [post, setPost] = useState<PostOptions>(() => initialPost(settings));
   const [saveDir, setSaveDir] = useState('');
   const [subDir, setSubDir] = useState('');
-  const [engine, setEngine] = useState<'auto' | 'http' | 'aria2'>('auto');
+  const [engine, setEngine] = useState<EngineChoice>('auto');
   const [preset, setPreset] = useState('auto');
   const [autoGroup, setAutoGroup] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -241,53 +242,7 @@ export function AddLinksDialog(props: { prefill?: CurlParseResult; text?: string
               )}
               {tab === 'request' && <RequestEditor value={request} onChange={setRequest} sampleUrl={entries[0]?.url} />}
               {tab === 'options' && (
-                <>
-                  <div className="grid2">
-                    <Field label="File name" hint={single ? 'Empty = from the server (Content-Disposition) or the link.' : 'Only for a single link. Use "link | name" lines for several.'}>
-                      <Input disabled={!single} value={single ? file.fileName : ''} onChange={(_, d) => setFile({ ...file, fileName: d.value })} />
-                    </Field>
-                    <PresetSelect value={preset} onChange={setPreset} kind="file" />
-                  </div>
-                  <div className="grid3">
-                    <Field label="Connections per file" hint={`0 = default (${settings.network.splits}). Needs range support and GET.`}>
-                      <Input type="number" min={0} max={64} value={String(file.splits)} onChange={(_, d) => setFile({ ...file, splits: Math.max(0, Math.min(64, parseInt(d.value, 10) || 0)) })} />
-                    </Field>
-                    <SizeField label="Speed limit per file" perSecond value={file.speedLimit} onCommit={(v) => setFile({ ...file, speedLimit: v })} />
-                    <Field label="Engine" hint="aria2c also handles FTP, SFTP, magnet and torrent links.">
-                      <Select value={engine} onChange={(_, d) => setEngine(d.value as typeof engine)}>
-                        <option value="auto">Automatic</option>
-                        <option value="http">Built-in HTTP engine</option>
-                        <option value="aria2">aria2c</option>
-                      </Select>
-                    </Field>
-                  </div>
-                  <div className="grid2">
-                    <Field label="Expected checksum" hint={single ? 'The download fails if the hash does not match.' : 'Only for a single link.'}>
-                      <Input className="mono" disabled={!single} value={single ? file.checksum.value : ''} placeholder="hex digest" onChange={(_, d) => setFile({ ...file, checksum: { ...file.checksum, value: d.value.trim() } })} />
-                    </Field>
-                    <Field label="Algorithm">
-                      <Select disabled={!single} value={file.checksum.algo} onChange={(_, d) => setFile({ ...file, checksum: { ...file.checksum, algo: d.value as HashAlgo | 'auto' } })}>
-                        <option value="auto">Detect from length</option>
-                        <option value="md5">MD5</option>
-                        <option value="sha1">SHA-1</option>
-                        <option value="sha256">SHA-256</option>
-                        <option value="sha512">SHA-512</option>
-                      </Select>
-                    </Field>
-                  </div>
-                  <div className="subtle-box">
-                    <Checkbox label="Extract archives after download (zip, 7z, rar, tar, gz …)" checked={file.extract.enabled} onChange={(_, d) => setFile({ ...file, extract: { ...file.extract, enabled: !!d.checked } })} />
-                    {file.extract.enabled && (
-                      <div className="grid3" style={{ marginTop: 8 }}>
-                        <Field label="Archive password">
-                          <Input type="password" value={file.extract.password} onChange={(_, d) => setFile({ ...file, extract: { ...file.extract, password: d.value } })} />
-                        </Field>
-                        <Checkbox label="Extract into a sub-folder" checked={file.extract.toSubfolder} onChange={(_, d) => setFile({ ...file, extract: { ...file.extract, toSubfolder: !!d.checked } })} />
-                        <Checkbox label="Delete the archive afterwards" checked={file.extract.deleteArchive} onChange={(_, d) => setFile({ ...file, extract: { ...file.extract, deleteArchive: !!d.checked } })} />
-                      </div>
-                    )}
-                  </div>
-                </>
+                <FileOptionsEditor value={file} onChange={setFile} engine={engine} onEngine={setEngine} single={single} side={<PresetSelect value={preset} onChange={setPreset} kind="file" />} />
               )}
               {tab === 'post' && (
                 <PostEditor

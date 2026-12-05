@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Checkbox, Select, Tab, TabList, Tooltip } from '@fluentui/react-components';
-import { CopyRegular, DismissRegular, FolderOpenRegular } from '@fluentui/react-icons';
+import { CopyRegular, DismissRegular, EditRegular, FolderOpenRegular } from '@fluentui/react-icons';
 import { STAGE_LABELS } from '@shared/defaults';
 import type { HttpTraceEntry, LogLevel, LogLine, SegmentInfo, Task, TaskDetails } from '@shared/types';
 import { formatBytes, formatDuration, formatSpeed } from '@shared/util';
@@ -9,6 +9,7 @@ import { useApp } from '../store';
 import { ENGINE_LABEL, statusText } from '../taskView';
 import { attempt, copyText } from '../ui';
 import { StatusPill } from './common';
+import { openEditDialog } from './EditDialog';
 
 type TabId = 'overview' | 'segments' | 'speed' | 'http' | 'log' | 'files' | 'options';
 const LEVELS: LogLevel[] = ['trace', 'debug', 'info', 'warn', 'error'];
@@ -422,6 +423,9 @@ function Options({ task }: { task: Task }) {
     <>
       <div className="row" style={{ marginBottom: 8 }}>
         <span className="muted grow">Effective options of this download after presets and defaults were applied.</span>
+        <Button size="small" icon={<EditRegular />} disabled={task.status === 'completed'} onClick={() => openEditDialog([task.id])}>
+          Edit…
+        </Button>
         <Button size="small" icon={<CopyRegular />} onClick={() => void copyText(text, 'Options copied')}>
           Copy JSON
         </Button>

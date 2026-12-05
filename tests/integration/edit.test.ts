@@ -288,6 +288,47 @@ describe('editing a download that is already in the list', () => {
     expect(fs.existsSync(path.join(h.downloadDir, '.aio-incomplete'))).toBe(false);
   });
 
+  it('applies a playlist edit to every entry that is not finished', async () => {
+    const calls: string[] = [];
+    const probe: ProbeInfo = { at: 0, ok: true, error: '', finalUrl: '', status: 200, size: -1, resumable: false, fileName: '', contentType: '', etag: '', lastModified: '' };
+    const media: Engine = {
+      id: 'ytdlp',
+      async probe() {
+        return probe;
+      },
+      async download(task, run) {
+        calls.push(`${task.name}:${task.request.referer}:${task.media!.container}:${task.media!.playlistMode}`);
+        // The first entry works as it is; the others need the Referer.
+        if (task.name !== 'one' && task.request.referer !== 'https://player.example/') throw new Error('HTTP Error 403: Forbidden');
+        const file = path.join(run.workDir, `${task.name}.${task.media!.container}`);
+        await fs.promises.writeFile(file, task.name);
+        return { files: [{ path: file, name: path.basename(file) }] };
+      },
+    };
+    h = makeHarness({ engines: () => ({ ytdlp: media }) });
+    const group = h.manager.addPlaylist(
+      {
+        name: 'Season 1',
+        entries: ['one', 'two', 'three'].map((title) => ({ url: `https://video.example/${title}`, title })),
+        base: { kind: 'media', media: { container: 'mp4' } },
+      },
+      { start: true },
+    );
+    const failed = await waitFor(h.manager, group.id, ['completed', 'failed']);
+    expect(failed.status).toBe('failed');
+    const kids = () => h.manager.list().filter((t) => t.parentId === group.id);
+    expect(kids().map((k) => k.status)).toEqual(['completed', 'failed', 'failed']);
+
+    const other = path.join(h.root, 'season');
+    await h.manager.edit([group.id], { request: { referer: 'https://player.example/' }, media: { container: 'mkv', playlistMode: 'all' }, saveDir: other }, { start: true });
+    const done = await waitFor(h.manager, group.id, ['completed', 'failed']);
+    expect(done.status).toBe('completed');
+    // The finished entry was left alone; the others ran again with the new options, still as single videos.
+    expect(calls.slice(3).sort()).toEqual(['three:https://player.example/:mkv:single', 'two:https://player.example/:mkv:single']);
+    expect(kids().map((k) => path.relative(h.root, k.outputs[0].savedTo))).toEqual([path.join('downloads', 'one.mp4'), path.join('season', 'two.mkv'), path.join('season', 'three.mkv')]);
+    expect(kids()[0].request.referer).toBe('');
+  });
+
   it('uploads to the corrected remote after the local copy was already saved', async () => {
     const uploads: string[] = [];
     const plugins: PipelinePlugins = {

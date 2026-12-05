@@ -70,10 +70,23 @@ The server wants something your browser sends and the app does not:
 Usually it is the *Referer*, a cookie or an *Authorization* header. If the link only works
 while logged in, use a [browser profile](user-guide.md#browser-profiles).
 
+The failed download does not have to be added again: select it, press **Edit** (*Ctrl+E*,
+or right-click → *Edit options…*), correct the headers or cookies on the *Request* tab and
+choose *Save and retry*. Headers copied from the browser can be
+[pasted in one go](user-guide.md#pasting-headers).
+
+**403 or 404 right after pasting a full set of headers.**
+The pasted set probably contains a `Host` header from another request (the page instead
+of the file, or a CDN with a different name). The log of the download then says
+*the custom Host header … differs from the host of the link*. Open *Edit options*, remove
+or untick the `Host` row and retry.
+
 **The link works in the browser but expires in the app.**
 Signed links (with `token=`, `expires=`, `X-Amz-Signature=` …) are valid for minutes.
 Add them right after copying and use *Start now*. A download that was paused for longer
-than the lifetime of its link cannot be resumed with the same link.
+than the lifetime of its link cannot be resumed with the same link: copy a fresh link,
+open **Edit options** (*Ctrl+E*) on the download, replace the link and choose *Save and
+start*. The data already downloaded is kept as long as it is still the same file.
 
 **Only one connection is used / "no range support".**
 Several connections need a server that answers range requests. Some servers do not, and

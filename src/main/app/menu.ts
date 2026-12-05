@@ -50,6 +50,7 @@ export function buildMenu(ctx: AppContext): void {
         { type: 'separator' },
         { label: 'Start Selected', accelerator: 'CmdOrCtrl+Enter', click: act('start-selected') },
         { label: 'Pause Selected', accelerator: 'CmdOrCtrl+.', click: act('pause-selected') },
+        { label: '&Edit Options of Selected…', accelerator: 'CmdOrCtrl+E', click: act('edit-selected') },
         { label: 'Remove Selected', accelerator: 'Delete', registerAccelerator: false, click: act('remove-selected') },
         { type: 'separator' },
         { label: '&Retry Failed', accelerator: 'CmdOrCtrl+R', click: act('retry-failed') },

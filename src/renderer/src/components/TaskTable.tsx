@@ -10,6 +10,7 @@ import {
   CopyRegular,
   DeleteRegular,
   DismissCircleRegular,
+  EditRegular,
   DocumentRegular,
   FolderOpenRegular,
   FolderZipRegular,
@@ -26,6 +27,7 @@ import { api } from '../api';
 import { useApp, type Row } from '../store';
 import { barView, ENGINE_LABEL, sizeText, statusText } from '../taskView';
 import { attempt, copyText, notify } from '../ui';
+import { openEditDialog } from './EditDialog';
 
 const ROW_HEIGHT = 38;
 
@@ -241,6 +243,7 @@ function RowMenu(props: { at: { x: number; y: number } | null; onClose: () => vo
   const canPause = any((t) => t.status === 'running' || t.status === 'queued');
   const canStop = any((t) => t.status !== 'completed' && t.status !== 'canceled');
   const canRetry = any((t) => t.status === 'failed' || t.status === 'canceled');
+  const canEdit = any((t) => t.status !== 'completed');
   const hasFile = !!single && single.status === 'completed' && single.outputs.some((o) => o.savedTo);
   const ids = selection;
   const run = (p: Promise<unknown>) => void attempt(p);
@@ -266,6 +269,9 @@ function RowMenu(props: { at: { x: number; y: number } | null; onClose: () => vo
           </MenuItem>
           <MenuItem icon={<ArrowSyncRegular />} disabled={!canRetry} onClick={() => run(api.retryTasks(ids))}>
             Retry
+          </MenuItem>
+          <MenuItem icon={<EditRegular />} disabled={!canEdit} secondaryContent="Ctrl+E" onClick={() => openEditDialog(ids)}>
+            Edit options…
           </MenuItem>
           <MenuDivider />
           <MenuItem icon={<OpenRegular />} disabled={!hasFile} onClick={() => single && void attempt(api.openTaskFile(single.id)).then((m) => m && notify('warning', 'Could not open the file', m))}>

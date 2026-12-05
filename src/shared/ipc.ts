@@ -157,6 +157,7 @@ export type MenuAction =
   | 'start-selected'
   | 'pause-selected'
   | 'remove-selected'
+  | 'edit-selected'
   | 'retry-failed'
   | 'clear-completed'
   | 'select-all'
