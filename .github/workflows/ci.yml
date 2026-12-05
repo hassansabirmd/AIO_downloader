@@ -1,0 +1,135 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+      - 'claude/**'
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  VITE_CONFIG_NATIVE_IGNORE_WARNING: 'true'
+
+jobs:
+  linux:
+    name: Linux (type-check, tests, end-to-end)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install the tools the tests drive
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg aria2 xvfb
+
+      - name: Type-check
+        run: npm run typecheck
+
+      - name: Unit and integration tests
+        run: npm test
+
+      - name: Build
+        if: ${{ !cancelled() }}
+        run: npm run build
+
+      - name: End-to-end pass (Electron under Xvfb)
+        if: ${{ !cancelled() }}
+        run: xvfb-run -a -s "-screen 0 1600x1000x24" npm run test:e2e
+
+      - name: Keep the screenshots
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-screenshots-linux
+          path: tests/e2e/screenshots
+          if-no-files-found: ignore
+          retention-days: 14
+
+  windows:
+    name: Windows (tests, installer, portable zip, end-to-end)
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      # The same FFmpeg build the app's Binary manager installs.
+      - name: Install FFmpeg
+        shell: pwsh
+        run: |
+          $zip = Join-Path $env:RUNNER_TEMP 'ffmpeg.zip'
+          curl.exe -fsSL --retry 3 -o $zip https://github.com/yt-dlp/FFmpeg-Builds/releases/latest/download/ffmpeg-master-latest-win64-gpl.zip
+          7z x $zip "-o$env:RUNNER_TEMP\ffmpeg" -y | Out-Null
+          $bin = Join-Path $env:RUNNER_TEMP 'ffmpeg\ffmpeg-master-latest-win64-gpl\bin'
+          if (-not (Test-Path (Join-Path $bin 'ffmpeg.exe'))) { throw "ffmpeg.exe not found in $bin" }
+          Add-Content -Path $env:GITHUB_PATH -Value $bin
+
+      - name: Type-check
+        run: npm run typecheck
+
+      - name: Unit and integration tests
+        run: npm test
+
+      - name: Build the installer and the portable zip
+        if: ${{ !cancelled() }}
+        run: npm run dist
+
+      - name: End-to-end pass on the packaged app
+        if: ${{ !cancelled() }}
+        env:
+          E2E_APP: release/win-unpacked/AIO Downloader.exe
+        run: npm run test:e2e
+
+      - name: Installer
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: AIO-Downloader-installer
+          path: |
+            release/AIO-Downloader-Setup-*.exe
+            release/AIO-Downloader-Setup-*.exe.blockmap
+            release/latest.yml
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Portable zip
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: AIO-Downloader-portable
+          path: release/AIO-Downloader-*-portable-x64.zip
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Keep the screenshots
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-screenshots-windows
+          path: tests/e2e/screenshots
+          if-no-files-found: ignore
+          retention-days: 14
