@@ -1,0 +1,52 @@
+{
+  "name": "aio-downloader",
+  "productName": "AIO Downloader",
+  "version": "0.1.0",
+  "description": "All-in-one download manager: media (yt-dlp/ffmpeg), segmented HTTP, aria2c, cloud upload and scripting plugins.",
+  "author": "AIO Downloader contributors",
+  "homepage": "https://github.com/hassansabirmd/AIO_downloader",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/hassansabirmd/AIO_downloader.git"
+  },
+  "main": "out/main/index.js",
+  "private": true,
+  "scripts": {
+    "dev": "electron-vite dev",
+    "build": "electron-vite build",
+    "start": "electron-vite preview",
+    "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
+    "test": "vitest run",
+    "test:unit": "vitest run tests/unit",
+    "test:integration": "vitest run tests/integration",
+    "test:e2e": "node tests/e2e/run.mjs",
+    "dist": "electron-vite build && electron-builder --win --publish never",
+    "dist:dir": "electron-vite build && electron-builder --dir --publish never"
+  },
+  "dependencies": {
+    "7zip-bin": "^5.2.0",
+    "electron-updater": "^6.8.11",
+    "exceljs": "^4.4.0",
+    "undici": "^8.14.1"
+  },
+  "devDependencies": {
+    "@fluentui/react-components": "^9.75.3",
+    "@fluentui/react-icons": "^2.0.347",
+    "@tanstack/react-virtual": "^3.14.32",
+    "@types/node": "^24.19.4",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "electron": "^45.6.1",
+    "electron-builder": "^26.18.0",
+    "electron-vite": "^6.0.0",
+    "marked": "^18.4.0",
+    "playwright-core": "^1.63.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2",
+    "zustand": "^5.1.0"
+  }
+}
