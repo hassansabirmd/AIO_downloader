@@ -133,9 +133,11 @@ end-to-end pass as `xvfb-run -a npm run test:e2e`.
   pages, the installer is installed silently, started and uninstalled, and the portable zip
   is unpacked and started (`tests/e2e/smoke.mjs`). The Windows builds are attached to the
   run as artifacts.
-- `.github/workflows/release.yml` runs when a tag `v<version>` is pushed (the version must
+- `.github/workflows/release.yml` runs when a tag `v<version>` appears (the version must
   match `package.json`) and publishes the installer, the portable zip and the update
-  metadata as a GitHub release. Installed copies find new versions there.
+  metadata as a GitHub release. Push the tag with git, or publish a release with a new tag
+  on the GitHub website and the files are added to it. Installed copies find new versions
+  there.
 
 ## How it is built
 

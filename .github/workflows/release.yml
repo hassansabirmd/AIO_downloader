@@ -1,8 +1,10 @@
 name: Release
 
-# Pushing a tag "v<version>" (the version in package.json) builds the Windows installer and
-# the portable zip and publishes them as a GitHub release. The installed app finds updates
-# through latest.yml of the newest release.
+# A tag "v<version>" (the version in package.json) builds the Windows installer and the
+# portable zip and publishes them as a GitHub release. The tag can be pushed with git, or
+# made on the GitHub website by publishing a release with a new tag; the files are then
+# added to that release. The installed app finds updates through latest.yml of the newest
+# release.
 on:
   push:
     tags:
@@ -60,4 +62,12 @@ jobs:
             "release/AIO-Downloader-$env:APP_VERSION-portable-x64.zip"
           )
           foreach ($f in $files) { if (-not (Test-Path $f)) { throw "Missing $f" } }
-          gh release create $env:GITHUB_REF_NAME @files --title "AIO Downloader $env:APP_VERSION" --generate-notes --verify-tag
+          # The tag can also come from a release made on the GitHub website ("Draft a new
+          # release" with a new tag): then the files are added to that release.
+          gh release view $env:GITHUB_REF_NAME *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $env:GITHUB_REF_NAME @files --clobber
+          } else {
+            gh release create $env:GITHUB_REF_NAME @files --title "AIO Downloader $env:APP_VERSION" --generate-notes --verify-tag
+          }
+          if ($LASTEXITCODE -ne 0) { throw "Publishing the release failed (exit code $LASTEXITCODE)" }
