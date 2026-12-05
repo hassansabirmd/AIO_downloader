@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """AIO Downloader example script (command mode): AES-256-GCM encryption in Python.
 
-Command line for Settings → Plugins → Scripts (mode "command"):
+Command line for Plugins → User scripts → Add script (type "command"):
 
     python3 /path/to/encrypt_aes_256_gcm.py          (Windows: py -3 C:\\path\\to\\encrypt_aes_256_gcm.py)
 

@@ -1,7 +1,7 @@
 <#
 AIO Downloader example script (command mode): AES-256-GCM encryption with PowerShell 7.
 
-Command line for Settings -> Plugins -> Scripts (mode "command"):
+Command line for Plugins -> User scripts -> Add script (type "command"):
 
     pwsh -NoProfile -File "C:\path\to\encrypt-aes-256-gcm.ps1"
 

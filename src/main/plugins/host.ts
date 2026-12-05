@@ -71,7 +71,7 @@ export class PluginHost implements PipelinePlugins {
   private requireScript(task: Task): ScriptDef | null {
     const missing = this.missingScript(task);
     if (missing) {
-      throw new Error(`The script selected for this task ("${missing}") no longer exists. Choose another script or "none" (Settings → Plugins → Scripts).`);
+      throw new Error(`The script selected for this task ("${missing}") no longer exists. Choose another script or "None" (Plugins → User scripts).`);
     }
     return this.scriptFor(task);
   }
