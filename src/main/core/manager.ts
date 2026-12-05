@@ -271,13 +271,12 @@ export class DownloadManager extends EventEmitter {
     const s = this.settings;
     let merged = spec;
     let presetId = '';
-    if (spec.preset === 'auto') {
-      const preset = findPreset(this.deps.presets(), spec.url, spec.kind);
-      if (preset) {
-        merged = applyPreset(spec, preset);
-        presetId = preset.id;
-      }
-    } else if (spec.preset) presetId = spec.preset;
+    // 'auto' picks the first preset matching the link; an explicit id applies that preset whatever the link is.
+    const preset = spec.preset === 'auto' ? findPreset(this.deps.presets(), spec.url, spec.kind) : spec.preset ? (this.deps.presets().find((p) => p.id === spec.preset) ?? null) : null;
+    if (preset) {
+      merged = applyPreset(spec, preset);
+      presetId = preset.id;
+    }
 
     const request = deepMerge(defaultRequest(), merged.request ?? {});
     request.method = (request.method || 'GET').toUpperCase();
