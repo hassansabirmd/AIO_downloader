@@ -9,9 +9,13 @@ directories:
   buildResources: build
 
 # The app code is the electron-vite output; runtime dependencies are added by electron-builder.
+# A "files" list under a platform (win below) replaces this one, so it has to repeat these
+# lines: with exclusions only, electron-builder packs the whole project folder, sources,
+# tests and downloaded test tools included. scripts/check-package.mjs guards against that.
 files:
   - out/**/*
   - package.json
+  - "!node_modules/**/*.map"
 
 asar: true
 # 7za is started as a process, which does not work from inside the archive.
@@ -41,7 +45,11 @@ win:
         - x64
   # Builds are not code-signed, so there is no publisher to check an update against.
   verifyUpdateCodeSignature: false
+  # The complete list (see "files" above), plus: no 7-Zip builds for other systems.
   files:
+    - out/**/*
+    - package.json
+    - "!node_modules/**/*.map"
     - "!node_modules/7zip-bin/linux/**"
     - "!node_modules/7zip-bin/mac/**"
 

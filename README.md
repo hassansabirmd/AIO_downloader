@@ -117,7 +117,7 @@ npm run dev
 | `npm test` | Unit and integration tests (vitest) |
 | `npm run build` | Compiles to `out/` |
 | `npm run test:e2e` | Drives the built app with Playwright through the main workflows and writes screenshots to `tests/e2e/screenshots` |
-| `npm run dist` | On Windows: builds `release/AIO-Downloader-Setup-<version>.exe` and `release/AIO-Downloader-<version>-portable-x64.zip` |
+| `npm run dist` | On Windows: builds `release/AIO-Downloader-Setup-<version>.exe` and `release/AIO-Downloader-<version>-portable-x64.zip`, after checking what went into the package (`scripts/check-package.mjs`) |
 
 The integration and end-to-end tests run against a local test server and use real tools:
 `ffmpeg`, `ffprobe` and (on Linux) `aria2c` must be on `PATH`; yt-dlp and rclone are
