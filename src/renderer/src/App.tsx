@@ -220,7 +220,11 @@ function Nav() {
         <button key={p.id} className={`nav-item${page === p.id ? ' active' : ''}`} onClick={() => setPage(p.id)}>
           {p.icon}
           <span className="ellipsis">{p.label}</span>
-          {p.id === 'binaries' && missingTools > 0 ? <span className="pill warn count">{missingTools} missing</span> : null}
+          {p.id === 'binaries' && missingTools > 0 ? (
+            <span className="pill warn count" title={`${missingTools} needed ${missingTools === 1 ? 'tool is' : 'tools are'} not installed`}>
+              {missingTools}
+            </span>
+          ) : null}
         </button>
       ))}
       <div className="nav-spacer" />

@@ -739,6 +739,9 @@ async function main() {
             if (r.width > 0 && (r.right > width + 1 || r.left < -1)) bad.push((el.textContent || '').trim().slice(0, 30) || el.className);
           }
           if (document.documentElement.scrollWidth > width + 1) bad.push('the page scrolls sideways');
+          for (const el of document.querySelectorAll('.nav-item .ellipsis')) {
+            if (el.scrollWidth > el.clientWidth + 1) bad.push(`navigation label "${el.textContent}" is cut off`);
+          }
           // The download list drops columns in a narrow window; the name must stay readable.
           const name = document.querySelector('.thead > .cell.name');
           if (name && name.getBoundingClientRect().width < 200) bad.push(`name column only ${Math.round(name.getBoundingClientRect().width)} px wide`);
