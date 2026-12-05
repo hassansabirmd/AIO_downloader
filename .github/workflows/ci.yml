@@ -17,6 +17,9 @@ concurrency:
 
 env:
   VITE_CONFIG_NATIVE_IGNORE_WARNING: 'true'
+  # Also run the test that installs yt-dlp, FFmpeg, aria2, rclone and Deno through the
+  # Binary manager from their real release pages.
+  AIO_TEST_REAL_INSTALL: '1'
 
 jobs:
   linux:

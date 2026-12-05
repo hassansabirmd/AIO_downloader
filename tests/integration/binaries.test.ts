@@ -8,7 +8,7 @@ import * as path from 'node:path';
 import { Agent } from 'undici';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { BinaryName, BinaryStatus } from '../../src/shared/types';
-import { downloadPlan, exeName, parseChecksums, parseVersion, type DownloadPlan } from '../../src/main/binaries/catalog';
+import { CATALOG, downloadPlan, exeName, parseChecksums, parseVersion, type DownloadPlan } from '../../src/main/binaries/catalog';
 import { BinaryManager, downloadToFile } from '../../src/main/binaries/manager';
 import { Logger } from '../../src/main/core/logger';
 import { SettingsStore } from '../../src/main/core/settings';
@@ -242,11 +242,14 @@ describe('binary detection', () => {
     // 6. Managed copies of other tools shadow PATH as well.
     process.env.PATH = savedPath;
     const systemAria2 = which('aria2c');
-    if (systemAria2) {
+    // The copy is made from the program itself: on Windows the one on PATH can be a launcher
+    // (Chocolatey, Scoop) that does not work from another folder.
+    const realAria2 = tools.aria2c();
+    if (systemAria2 && realAria2) {
       settings.set({ binaries: { paths: { '7z': '' } } });
       expect(byName(await m2.refresh(), 'aria2c')).toMatchObject({ source: 'path', path: systemAria2 });
       const managedAria2 = path.join(m2.binDir, exeName('aria2c'));
-      fs.copyFileSync(systemAria2, managedAria2);
+      fs.copyFileSync(realAria2, managedAria2);
       fs.chmodSync(managedAria2, 0o755);
       expect(byName(await m2.refresh(), 'aria2c')).toMatchObject({ source: 'managed', path: managedAria2 });
       expect(byName(m2.status(), 'aria2c').version).toMatch(/^\d+\.\d+\.\d+$/);
@@ -541,4 +544,32 @@ describe('binary downloads', () => {
     expect(events.some((e) => e.installing && e.progress > 0 && e.progress < 1)).toBe(true);
     expect(events.some((e) => e.installing && /Unpacking/.test(e.message))).toBe(true);
   }, 240_000);
+});
+
+// The real thing, as the Binary manager does it on first start: every tool is downloaded from
+// its project's release page, checked against the published checksum, unpacked and started.
+// Needs the network and fetches some hundred megabytes, so it only runs where it is asked for
+// (CI sets AIO_TEST_REAL_INSTALL=1).
+describe.runIf(process.env.AIO_TEST_REAL_INSTALL === '1')('install from the real release pages', () => {
+  const packages = (['yt-dlp', 'ffmpeg', 'aria2c', 'rclone', 'deno'] as const).filter((n) => downloadPlan(n));
+
+  it.each(packages)('installs %s and can start it', async (name) => {
+    freshProfile();
+    const m = make();
+    const plan = downloadPlan(name)!;
+    await m.install(name);
+    for (const provided of plan.provides) {
+      const st = byName(m.status(), provided);
+      const file = path.join(dataDir, 'bin', exeName(provided));
+      expect(st).toMatchObject({ found: true, source: 'managed', path: file, installing: false, message: '' });
+      expect(st.version).toMatch(/\d/);
+      expect(m.resolve(provided)).toBe(file);
+      const r = spawnSync(file, CATALOG[provided].versionArgs, { encoding: 'utf8', windowsHide: true });
+      expect(r.status).toBe(0);
+      expect(parseVersion(provided, r.stdout)).toBe(st.version);
+    }
+    // Only the tools themselves are kept, and the download was verified where a checksum is published.
+    expect(fs.readdirSync(path.join(dataDir, 'bin')).sort()).toEqual(plan.provides.map((n) => exeName(n)).sort());
+    if (plan.checksumUrl || plan.sha256) expect(logText()).toMatch(new RegExp(`${plan.asset.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}: sha256 [0-9a-f]{64} verified`));
+  }, 10 * 60_000);
 });

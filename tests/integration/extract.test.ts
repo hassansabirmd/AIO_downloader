@@ -206,12 +206,15 @@ describe('7-Zip extractor', () => {
     run.command = () => void setImmediate(() => ac.abort());
     await expect(extract(archive, out, '', run, () => {})).rejects.toMatchObject({ name: 'AbortError' });
     await new Promise((r) => setTimeout(r, 300));
+    // What is there is not the whole file. The content is compared, not the size: on Windows
+    // 7-Zip reserves the full size before it writes the first byte.
     const partial = path.join(out, 'big.bin');
-    const before = fs.existsSync(partial) ? fs.statSync(partial).size : 0;
-    expect(before).toBeLessThan(size);
+    const state = () => (fs.existsSync(partial) ? `${fs.statSync(partial).size}:${fileHash(partial)}` : 'none');
+    const before = state();
+    expect(before).not.toBe(`${size}:${fileHash(big)}`);
     // Nothing keeps writing: the process is really gone.
-    await new Promise((r) => setTimeout(r, 300));
-    expect(fs.existsSync(partial) ? fs.statSync(partial).size : 0).toBe(before);
+    await new Promise((r) => setTimeout(r, 400));
+    expect(state()).toBe(before);
   });
 });
 

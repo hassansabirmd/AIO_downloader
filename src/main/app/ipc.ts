@@ -17,7 +17,7 @@ import type { AppContext } from './context';
 
 const DOCS: { name: string; title: string }[] = [
   { name: 'user-guide', title: 'User guide' },
-  { name: 'plugins', title: 'Plugins: cloud upload, scripts, spreadsheet log' },
+  { name: 'plugins', title: 'Plugins' },
   { name: 'scripting', title: 'Scripting guide' },
   { name: 'shortcuts', title: 'Keyboard shortcuts' },
   { name: 'troubleshooting', title: 'Troubleshooting' },

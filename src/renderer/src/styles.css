@@ -321,6 +321,19 @@ pre,
   background: var(--colorNeutralBackground1);
   min-height: 46px;
 }
+/* Labels never break inside a button; a toolbar with many controls wraps as a whole instead. */
+.toolbar .fui-Button,
+.toolbar .fui-MenuButton,
+.toolbar .fui-Checkbox,
+.toolbar .fui-Tab,
+.toolbar > span {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.toolbar.wrap {
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
 .toolbar .sep {
   width: 1px;
   height: 22px;
@@ -332,6 +345,27 @@ pre,
   min-height: 80px;
   display: flex;
   flex-direction: column;
+  container: tasks / inline-size;
+}
+/* Column widths. The name column takes what is left; in a narrow window the least important
+   columns go first, so the name stays readable. */
+.col-status { width: 132px; }
+.col-progress { width: 190px; }
+.col-size { width: 168px; }
+.col-speed { width: 104px; }
+.col-eta { width: 84px; }
+.col-conn { width: 52px; }
+.col-engine { width: 68px; }
+@container tasks (max-width: 1040px) {
+  .col-engine { display: none; }
+}
+@container tasks (max-width: 960px) {
+  .col-conn { display: none; }
+  .col-progress { width: 160px; }
+}
+@container tasks (max-width: 860px) {
+  .col-eta { display: none; }
+  .col-size { width: 152px; }
 }
 .thead {
   display: flex;

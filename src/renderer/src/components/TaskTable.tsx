@@ -27,7 +27,6 @@ import { useApp, type Row } from '../store';
 import { barView, ENGINE_LABEL, sizeText, statusText } from '../taskView';
 import { attempt, copyText, notify } from '../ui';
 
-const COLS = { status: 132, progress: 190, size: 168, speed: 104, eta: 84, conn: 52, engine: 68 };
 const ROW_HEIGHT = 38;
 
 function KindIcon({ task }: { task: Task }) {
@@ -73,11 +72,11 @@ function TaskRow(props: { row: Row; top: number; selected: boolean; onMouseDown:
         </span>
         {t.group ? <span className="muted small">{t.group.childIds.length} items</span> : null}
       </div>
-      <div className="cell" style={{ width: COLS.status }} title={t.error || t.progress.message || undefined}>
+      <div className="cell col-status" title={t.error || t.progress.message || undefined}>
         <span className={`status-dot ${t.status}`} />
         {statusText(t)}
       </div>
-      <div className="cell" style={{ width: COLS.progress }}>
+      <div className="cell col-progress">
         {t.status === 'failed' && t.error ? (
           // Why it failed is more useful here than a bar that stopped.
           <span className="row-error" title={t.error}>
@@ -92,19 +91,19 @@ function TaskRow(props: { row: Row; top: number; selected: boolean; onMouseDown:
           </div>
         )}
       </div>
-      <div className="cell num" style={{ width: COLS.size }}>
+      <div className="cell num col-size">
         {t.probing && t.progress.total < 0 ? <Spinner size="extra-tiny" /> : sizeText(t)}
       </div>
-      <div className="cell num" style={{ width: COLS.speed }}>
+      <div className="cell num col-speed">
         {running ? formatSpeed(t.progress.speed) : ''}
       </div>
-      <div className="cell num" style={{ width: COLS.eta }}>
+      <div className="cell num col-eta">
         {running && t.progress.eta >= 0 ? formatDuration(t.progress.eta) : ''}
       </div>
-      <div className="cell num" style={{ width: COLS.conn }}>
+      <div className="cell num col-conn">
         {running && t.progress.connections > 0 ? t.progress.connections : ''}
       </div>
-      <div className="cell muted" style={{ width: COLS.engine }}>
+      <div className="cell muted col-engine">
         {ENGINE_LABEL[t.engine] ?? t.engine}
       </div>
     </div>
@@ -181,27 +180,27 @@ export function TaskTable(props: { rows: Row[] }) {
         <div className="cell name" style={{ paddingLeft: 34 }}>
           Name
         </div>
-        <div className="cell" style={{ width: COLS.status }}>
+        <div className="cell col-status">
           Status
         </div>
-        <div className="cell" style={{ width: COLS.progress }}>
+        <div className="cell col-progress">
           Progress
         </div>
-        <div className="cell num" style={{ width: COLS.size }}>
+        <div className="cell num col-size">
           Size
         </div>
-        <div className="cell num" style={{ width: COLS.speed }}>
+        <div className="cell num col-speed">
           Speed
         </div>
-        <div className="cell num" style={{ width: COLS.eta }}>
+        <div className="cell num col-eta">
           ETA
         </div>
-        <div className="cell num" style={{ width: COLS.conn }}>
+        <div className="cell num col-conn">
           <Tooltip content="Open connections" relationship="label">
             <span>Conn</span>
           </Tooltip>
         </div>
-        <div className="cell" style={{ width: COLS.engine }}>
+        <div className="cell col-engine">
           Engine
         </div>
       </div>

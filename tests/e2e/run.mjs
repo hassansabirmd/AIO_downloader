@@ -722,6 +722,38 @@ async function main() {
     await gotoPage('All downloads');
   });
 
+  await scenario('smallest window: toolbars and status bar stay inside the window', async () => {
+    const size = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getSize());
+    const resize = (w, h) => app.evaluate(({ BrowserWindow }, [width, height]) => BrowserWindow.getAllWindows()[0].setSize(width, height), [w, h]);
+    try {
+      await resize(980, 640);
+      await page.waitForFunction(() => window.innerWidth <= 1000);
+      for (const label of ['All downloads', 'Plugins', 'Settings', 'Debug console', 'Help']) {
+        await gotoPage(label);
+        await sleep(300);
+        const outside = await page.evaluate(() => {
+          const width = document.documentElement.clientWidth;
+          const bad = [];
+          for (const el of document.querySelectorAll('.toolbar > *, .statusbar > *, .nav-item, .main h1, .thead > .cell')) {
+            const r = el.getBoundingClientRect();
+            if (r.width > 0 && (r.right > width + 1 || r.left < -1)) bad.push((el.textContent || '').trim().slice(0, 30) || el.className);
+          }
+          if (document.documentElement.scrollWidth > width + 1) bad.push('the page scrolls sideways');
+          // The download list drops columns in a narrow window; the name must stay readable.
+          const name = document.querySelector('.thead > .cell.name');
+          if (name && name.getBoundingClientRect().width < 200) bad.push(`name column only ${Math.round(name.getBoundingClientRect().width)} px wide`);
+          return bad;
+        });
+        assertEqual(outside.join(' | '), '', `outside the window on "${label}"`);
+        await shot(`small-${label.toLowerCase().replace(/ /g, '-')}`);
+      }
+    } finally {
+      await resize(size[0], size[1]);
+      await page.waitForFunction((w) => window.innerWidth >= w - 20, size[0]);
+      await gotoPage('All downloads');
+    }
+  });
+
   await scenario('settings are saved and survive a restart of the store', async () => {
     await gotoPage('Settings');
     await page.locator('.main').getByRole('tab', { name: /^Network/ }).click();

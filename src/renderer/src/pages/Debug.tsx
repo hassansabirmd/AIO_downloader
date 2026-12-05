@@ -54,8 +54,7 @@ export function DebugPage() {
 
   return (
     <>
-      <div className="toolbar">
-        <b style={{ marginRight: 8 }}>Debug console</b>
+      <div className="toolbar wrap">
         <Select size="small" value={level} onChange={(_, d) => setLevel(d.value as LogLevel)} aria-label="Show level and above">
           {LEVELS.map((l) => (
             <option key={l} value={l}>
@@ -63,7 +62,7 @@ export function DebugPage() {
             </option>
           ))}
         </Select>
-        <Input size="small" placeholder="Filter text or scope (http, ytdlp, t_…)" value={filter} onChange={(_, d) => setFilter(d.value)} style={{ width: 260 }} />
+        <Input size="small" placeholder="Filter text or scope (http, ytdlp, t_…)" value={filter} onChange={(_, d) => setFilter(d.value)} style={{ flex: '1 1 160px', minWidth: 120, maxWidth: 280 }} />
         <Checkbox label="Follow" checked={follow} onChange={(_, d) => setFollow(!!d.checked)} />
         <div className="sep" />
         <span className="muted small">recording level</span>

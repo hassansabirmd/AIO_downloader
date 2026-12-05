@@ -44,7 +44,7 @@ function Toolbar() {
   const run = (p: Promise<unknown>) => void attempt(p);
 
   return (
-    <div className="toolbar" role="toolbar" aria-label="Download actions">
+    <div className="toolbar wrap" role="toolbar" aria-label="Download actions">
       <Menu>
         <MenuTrigger disableButtonEnhancement>
           <MenuButton appearance="primary" icon={<AddRegular />}>

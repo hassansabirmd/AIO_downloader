@@ -7,6 +7,7 @@ import type { ProbeInfo, Task } from '@shared/types';
 import { clamp, quoteArgs, sanitizeFileName, splitArgs } from '@shared/util';
 import { abortError, sleep } from '../../core/limiter';
 import type { ScopedLogger } from '../../core/logger';
+import { killTree } from '../../core/proc';
 import type { CoreServices, Engine, EngineFile, EngineResult, RunContext } from '../../core/services';
 import { describeError, mergeCookies } from '../http/client';
 import { createClient, effectiveProxy } from '../http/engine';
@@ -201,9 +202,15 @@ export class Aria2Engine implements Engine {
     daemon.stopped = true;
     if (!daemon.exited) {
       await this.stopDownloads(daemon, [...daemon.active]).catch(() => {});
-      // Nothing is active any more, so there is no state a plain kill could lose.
-      daemon.child.kill();
-      await Promise.race([daemon.closed, sleep(4000)]);
+      // Asked over RPC first. The process started here is not always aria2c itself: on Windows
+      // the aria2c on PATH can be a launcher (Chocolatey, Scoop) with the real program as its
+      // child, and ending only the launcher would leave that one running.
+      await Promise.race([daemon.rpc.forceShutdown().catch(() => {}), sleep(1500)]);
+      await Promise.race([daemon.closed, sleep(3000)]);
+      if (!daemon.exited) {
+        killTree(daemon.child);
+        await Promise.race([daemon.closed, sleep(3000)]);
+      }
       if (!daemon.exited) {
         daemon.child.kill('SIGKILL');
         await Promise.race([daemon.closed, sleep(2000)]);
@@ -273,7 +280,10 @@ export class Aria2Engine implements Engine {
         failure = describeError(err);
         this.log.warn(`aria2c did not start (attempt ${attempt + 1}): ${failure}`);
         daemon.stopped = true;
-        if (!daemon.exited) daemon.child.kill('SIGKILL');
+        if (!daemon.exited) {
+          killTree(daemon.child);
+          daemon.child.kill('SIGKILL');
+        }
         await daemon.rpc.close();
         if (daemon.child.pid === undefined) break; // could not be spawned at all
       }
