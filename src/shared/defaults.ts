@@ -141,6 +141,7 @@ export function defaultSettings(downloadDir = ''): Settings {
     media: { defaults: defaultMediaOptions(), extraArgs: '' },
     aria2: { extraArgs: '', seedTime: 0 },
     verify: { alwaysHash: '' },
+    listing: { maxFolders: 0, maxFiles: 0 },
     binaries: { paths: {} },
     plugins: {
       script: { enabled: false, scripts: [], defaultScriptId: '' },

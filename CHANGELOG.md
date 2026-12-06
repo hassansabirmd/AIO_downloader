@@ -2,6 +2,14 @@
 
 The section of a version is used as the text of its GitHub release.
 
+## 0.3.1
+
+### Changed
+
+- A folder listing scan has no size limit any more (it stopped at 2,000 folders or 20,000
+  files). A limit can be set under *Settings → Network → Folder listings*: *Most folders
+  one scan reads* and *Most files one scan lists*, `0` = no limit.
+
 ## 0.3.0
 
 ### New

@@ -113,6 +113,12 @@ function Network({ s }: { s: Settings }) {
           <NumberField label="Stalled connection timeout" hint="Abort and retry when no data arrives for this long." suffix="s" min={1} max={3600} value={n.readTimeoutSec} onCommit={(v) => set({ readTimeoutSec: v })} />
         </div>
       </Section>
+      <Section title="Folder listings">
+        <div className="grid3">
+          <NumberField label="Most folders one scan reads" hint="0 = no limit. The scan stops opening further sub-folders after this many." min={0} max={100000000} value={s.listing.maxFolders} onCommit={(v) => patchSettings({ listing: { maxFolders: v } })} />
+          <NumberField label="Most files one scan lists" hint="0 = no limit. Files beyond this number are left out." min={0} max={100000000} value={s.listing.maxFiles} onCommit={(v) => patchSettings({ listing: { maxFiles: v } })} />
+        </div>
+      </Section>
       <Section title="Identity and proxy">
         <Field label="Proxy" hint="http://host:port, https://… or socks5://user:pass@host:port. Empty = direct connection. Can be overridden per download.">
           <CommitInput mono value={n.proxy} placeholder="none" onCommit={(v) => set({ proxy: v.trim() })} />

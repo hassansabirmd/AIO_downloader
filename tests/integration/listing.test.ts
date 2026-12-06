@@ -68,6 +68,29 @@ describe('folder listings', () => {
     expect(scan.truncated).toBe(true);
   });
 
+  it('has no limit unless one is set in the settings', async () => {
+    h = makeHarness();
+    expect(h.settings.get().listing).toEqual({ maxFolders: 0, maxFiles: 0 });
+    const free = await scanListing(h.services, `${server.url}/pub/`, defaultRequest(), all, never);
+    expect(free.files.length).toBe(Object.keys(LISTING).length);
+    expect(free.truncated).toBe(false);
+
+    h.settings.set({ listing: { maxFolders: 1 } });
+    const oneFolder = await scanListing(h.services, `${server.url}/pub/`, defaultRequest(), all, never);
+    expect(oneFolder.folders).toBe(1);
+    expect(oneFolder.truncated).toBe(true);
+    expect(oneFolder.skippedFolders).toBeGreaterThan(0);
+
+    h.settings.set({ listing: { maxFolders: 0, maxFiles: 2 } });
+    const twoFiles = await scanListing(h.services, `${server.url}/pub/`, defaultRequest(), all, never);
+    expect(twoFiles.files.length).toBe(2);
+    expect(twoFiles.truncated).toBe(true);
+
+    // Nonsense in the settings file falls back to "no limit".
+    h.settings.set({ listing: { maxFolders: -5, maxFiles: Number.NaN } });
+    expect(h.settings.get().listing).toEqual({ maxFolders: 0, maxFiles: 0 });
+  });
+
   it('sends the request settings with every page, and explains what is not a listing', async () => {
     h = makeHarness();
     await expect(scanListing(h.services, `${server.url}/private/`, defaultRequest(), all, never)).rejects.toThrow(/403/);

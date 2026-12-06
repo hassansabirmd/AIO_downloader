@@ -112,7 +112,7 @@ export function FolderDialog(props: { url?: string }) {
 
   const notes: string[] = [];
   if (scan?.stopped) notes.push('The scan was stopped: the list is incomplete.');
-  if (scan?.truncated) notes.push('The folder is larger than one scan reads: the list is incomplete. Scan its sub-folders separately.');
+  if (scan?.truncated) notes.push('The scan reached the limit set under Settings → Network → Folder listings: the list is incomplete.');
   if (scan?.skippedFolders) notes.push(`${scan.skippedFolders} sub-folder${scan.skippedFolders === 1 ? ' was' : 's were'} not opened${recursive ? ' (deeper than the limit)' : ' (sub-folders are switched off)'}.`);
   if (scan?.errors.length) notes.push(`${scan.errors.length} sub-folder${scan.errors.length === 1 ? '' : 's'} could not be read: ${scan.errors.slice(0, 3).join(' · ')}${scan.errors.length > 3 ? ' …' : ''}`);
 

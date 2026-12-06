@@ -49,6 +49,8 @@ export class SettingsStore extends EventEmitter {
     n.connectTimeoutSec = clampInt(n.connectTimeoutSec, 1, 600, 30);
     n.readTimeoutSec = clampInt(n.readTimeoutSec, 1, 3600, 60);
     n.maxRedirects = clampInt(n.maxRedirects, 0, 50, 10);
+    s.listing.maxFolders = clampInt(s.listing.maxFolders, 0, 100_000_000, 0);
+    s.listing.maxFiles = clampInt(s.listing.maxFiles, 0, 100_000_000, 0);
     if (!s.general.downloadDir) s.general.downloadDir = this.defaultDownloadDir;
     return s;
   }

@@ -413,6 +413,11 @@ export interface Settings {
   verify: {
     alwaysHash: '' | HashAlgo;
   };
+  /** How much one scan of a folder listing reads; 0 = no limit. */
+  listing: {
+    maxFolders: number;
+    maxFiles: number;
+  };
   binaries: {
     paths: Partial<Record<BinaryName, string>>;
   };

@@ -325,8 +325,10 @@ progress, retry and checksum log, and goes through script and upload on its own.
 It works with the folder pages of Apache, nginx, IIS, lighttpd, Caddy, Python's
 `http.server` and similar: any page whose links lead to the files and folders directly
 below it. It does not work with file hosters that build their lists with scripts in the
-browser, and not with FTP. One scan reads at most 2,000 folders and 20,000 files; scan the
-sub-folders separately for more.
+browser, and not with FTP. A scan reads the whole folder however large it is. To cap it, set *Most folders one scan
+reads* and *Most files one scan lists* under *Settings → Network → Folder listings*
+(`0` = no limit, the default); a scan that reaches a limit says that its list is
+incomplete.
 
 ## Start now or download later
 

@@ -6,8 +6,6 @@ import { createClient } from '../engines/http/engine';
 
 /** A folder page larger than this is not a listing a person would publish. */
 const MAX_PAGE_BYTES = 16 * 1024 * 1024;
-export const LISTING_MAX_FILES = 20_000;
-export const LISTING_MAX_FOLDERS = 2_000;
 const PARALLEL = 4;
 
 interface Page {
@@ -57,8 +55,12 @@ export async function scanListing(
   request: RequestOptions,
   options: ListingScanOptions,
   signal: AbortSignal,
-  limits: { files: number; folders: number } = { files: LISTING_MAX_FILES, folders: LISTING_MAX_FOLDERS },
+  /** Overrides the limits of the settings (0 = no limit). */
+  override?: { files: number; folders: number },
 ): Promise<ListingScan> {
+  const set = services.settings.get().listing;
+  const cap = (n: number) => (Number.isFinite(n) && n > 0 ? Math.floor(n) : Infinity);
+  const limits = { files: cap(override?.files ?? set.maxFiles), folders: cap(override?.folders ?? set.maxFolders) };
   const start = url.trim();
   if (!/^https?:\/\//i.test(start)) throw new Error('A folder listing needs an http:// or https:// link.');
   const maxDepth = options.recursive ? Math.max(1, Math.min(50, Math.floor(options.maxDepth) || 1)) : 0;
