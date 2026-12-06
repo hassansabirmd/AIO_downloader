@@ -1,14 +1,24 @@
 name: Release
 
-# A tag "v<version>" (the version in package.json) builds the Windows installer and the
-# portable zip and publishes them as a GitHub release. The tag can be pushed with git, or
-# made on the GitHub website by publishing a release with a new tag; the files are then
-# added to that release. The installed app finds updates through latest.yml of the newest
-# release.
+# How a version gets released
+#
+# 1. Automatically. Raise "version" in package.json (and describe the version in
+#    CHANGELOG.md) and push to the default branch. Once the CI workflow has passed for that
+#    commit, this workflow builds the Windows installer and the portable zip, puts the tag
+#    "v<version>" on the commit and publishes the GitHub release. A version whose tag exists
+#    is left alone, so ordinary pushes release nothing.
+# 2. By hand. Push a tag "v<version>" with git, or publish a release with a new tag on the
+#    GitHub website; the files are then added to that release.
+#
+# The text of the release is the version's section of CHANGELOG.md. The installed app finds
+# updates through latest.yml of the newest release.
 on:
   push:
     tags:
       - 'v*'
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
 
 permissions:
   contents: write
@@ -17,66 +27,182 @@ env:
   VITE_CONFIG_NATIVE_IGNORE_WARNING: 'true'
 
 jobs:
-  release:
-    name: Build and publish
-    runs-on: windows-latest
-    timeout-minutes: 45
+  check:
+    name: Anything to release?
+    # A pushed tag, or a CI run of this repository that passed for a push to a branch
+    # (which branch is checked below).
+    if: >-
+      github.event_name == 'push' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      release: ${{ steps.decide.outputs.release }}
+      version: ${{ steps.decide.outputs.version }}
+      tag: ${{ steps.decide.outputs.tag }}
+      sha: ${{ steps.decide.outputs.sha }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Decide
+        id: decide
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          set -euo pipefail
+          version=$(node -p "require('./package.json').version")
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
+            echo "::error::Version \"$version\" in package.json is not of the form 1.2.3 or 1.2.3-beta.1"
+            exit 1
+          fi
+          tag="v$version"
+          sha=$(git rev-parse HEAD)
+          release=false
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            if [ "$GITHUB_REF_NAME" != "$tag" ]; then
+              echo "::error::Tag $GITHUB_REF_NAME does not match version $version in package.json"
+              exit 1
+            fi
+            release=true
+            why="Tag $tag was pushed."
+          else
+            default="$DEFAULT_BRANCH"
+            [ -n "$default" ] || default=$(gh api "repos/$GITHUB_REPOSITORY" --jq .default_branch)
+            found=0
+            git ls-remote --exit-code origin "refs/tags/$tag" > /dev/null || found=$?
+            if [ "$HEAD_BRANCH" != "$default" ]; then
+              why="CI passed on $HEAD_BRANCH. Versions are released from $default."
+            elif [ "$found" = 0 ]; then
+              why="Version $version is released already (tag $tag exists)."
+            elif [ "$found" != 2 ]; then
+              echo "::error::Could not read the tags of the repository (git ls-remote: $found)"
+              exit 1
+            elif gh release view "$tag" > /dev/null 2>&1; then
+              why="A draft release $tag exists. Publish it on the GitHub website; the files are then added to it."
+            else
+              release=true
+              why="Version $version has no release yet: building it from ${sha:0:7}."
+            fi
+          fi
+          echo "$why"
+          echo "$why" >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo "release=$release"
+            echo "version=$version"
+            echo "tag=$tag"
+            echo "sha=$sha"
+          } >> "$GITHUB_OUTPUT"
+
+  release:
+    name: Build and publish
+    needs: check
+    if: needs.check.outputs.release == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 45
+    # One release build at a time. A build that had to wait looks again (first step)
+    # whether its version was published by the build before it.
+    concurrency:
+      group: release-build
+      cancel-in-progress: false
+    env:
+      APP_VERSION: ${{ needs.check.outputs.version }}
+      RELEASE_TAG: ${{ needs.check.outputs.tag }}
+      RELEASE_SHA: ${{ needs.check.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.check.outputs.sha }}
+
+      - name: Still to do?
+        id: guard
+        shell: bash
+        run: |
+          set -euo pipefail
+          go=true
+          if [ "$GITHUB_EVENT_NAME" != push ]; then
+            found=0
+            git ls-remote --exit-code origin "refs/tags/$RELEASE_TAG" > /dev/null || found=$?
+            if [ "$found" = 0 ]; then
+              go=false
+              echo "::notice::$RELEASE_TAG was published in the meantime. Nothing to do."
+            elif [ "$found" != 2 ]; then
+              echo "::error::Could not read the tags of the repository (git ls-remote: $found)"
+              exit 1
+            fi
+          fi
+          echo "go=$go" >> "$GITHUB_OUTPUT"
 
       - uses: actions/setup-node@v4
+        if: steps.guard.outputs.go == 'true'
         with:
           node-version: 22
           cache: npm
 
-      - name: Tag and package.json agree
-        shell: pwsh
-        run: |
-          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
-          if ("v$version" -ne $env:GITHUB_REF_NAME) {
-            throw "Tag $env:GITHUB_REF_NAME does not match version $version in package.json"
-          }
-          Add-Content -Path $env:GITHUB_ENV -Value "APP_VERSION=$version"
-
       - name: Install dependencies
+        if: steps.guard.outputs.go == 'true'
         run: npm ci
 
       - name: Type-check
+        if: steps.guard.outputs.go == 'true'
         run: npm run typecheck
 
       - name: Unit tests
+        if: steps.guard.outputs.go == 'true'
         run: npm run test:unit
 
       - name: Build the installer and the portable zip
+        if: steps.guard.outputs.go == 'true'
         run: npm run dist
 
       - name: Publish the release
-        shell: pwsh
+        if: steps.guard.outputs.go == 'true'
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $files = @(
-            "release/AIO-Downloader-Setup-$env:APP_VERSION.exe",
-            "release/AIO-Downloader-Setup-$env:APP_VERSION.exe.blockmap",
-            "release/latest.yml",
-            "release/AIO-Downloader-$env:APP_VERSION-portable-x64.zip"
+          set -euo pipefail
+          files=(
+            "release/AIO-Downloader-Setup-$APP_VERSION.exe"
+            "release/AIO-Downloader-Setup-$APP_VERSION.exe.blockmap"
+            "release/latest.yml"
+            "release/AIO-Downloader-$APP_VERSION-portable-x64.zip"
           )
-          foreach ($f in $files) { if (-not (Test-Path $f)) { throw "Missing $f" } }
+          for f in "${files[@]}"; do
+            if [ ! -f "$f" ]; then
+              echo "::error::Missing $f"
+              exit 1
+            fi
+          done
           # The text of the release is this version's section of CHANGELOG.md.
-          node scripts/release-notes.mjs $env:APP_VERSION release/notes.md
-          if ($LASTEXITCODE -ne 0) { throw "Could not read the release notes" }
-          $hasNotes = (Get-Item release/notes.md).Length -gt 0
-          # The tag can also come from a release made on the GitHub website ("Draft a new
-          # release" with a new tag): then the files are added to that release.
-          gh release view $env:GITHUB_REF_NAME *> $null
-          if ($LASTEXITCODE -eq 0) {
-            gh release upload $env:GITHUB_REF_NAME @files --clobber
-            if ($LASTEXITCODE -ne 0) { throw "Uploading the files failed (exit code $LASTEXITCODE)" }
-            $body = gh release view $env:GITHUB_REF_NAME --json body --jq .body
-            if ($hasNotes -and -not "$body".Trim()) { gh release edit $env:GITHUB_REF_NAME --notes-file release/notes.md }
-          } elseif ($hasNotes) {
-            gh release create $env:GITHUB_REF_NAME @files --title "AIO Downloader $env:APP_VERSION" --notes-file release/notes.md --verify-tag
-          } else {
-            gh release create $env:GITHUB_REF_NAME @files --title "AIO Downloader $env:APP_VERSION" --generate-notes --verify-tag
-          }
-          if ($LASTEXITCODE -ne 0) { throw "Publishing the release failed (exit code $LASTEXITCODE)" }
+          node scripts/release-notes.mjs "$APP_VERSION" release/notes.md
+          if [ "$GITHUB_EVENT_NAME" = push ] && gh release view "$RELEASE_TAG" > /dev/null 2>&1; then
+            # The tag came from a release made on the GitHub website ("Draft a new release"
+            # with a new tag): the files are added to that release.
+            gh release upload "$RELEASE_TAG" "${files[@]}" --clobber
+            body=$(gh release view "$RELEASE_TAG" --json body --jq .body)
+            if [ -s release/notes.md ] && [ -z "${body//[[:space:]]/}" ]; then
+              gh release edit "$RELEASE_TAG" --notes-file release/notes.md
+            fi
+          else
+            # Creates the tag on the built commit when it does not exist yet. gh uploads the
+            # files to a draft and publishes it afterwards, so the release never shows
+            # without them.
+            flags=(--title "AIO Downloader $APP_VERSION" --target "$RELEASE_SHA")
+            if [ -s release/notes.md ]; then
+              flags+=(--notes-file release/notes.md)
+            else
+              flags+=(--generate-notes)
+            fi
+            case "$APP_VERSION" in
+              *-*) flags+=(--prerelease) ;;
+            esac
+            gh release create "$RELEASE_TAG" "${files[@]}" "${flags[@]}"
+          fi
+          echo "Published $RELEASE_TAG: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$RELEASE_TAG" >> "$GITHUB_STEP_SUMMARY"

@@ -137,11 +137,20 @@ end-to-end pass as `xvfb-run -a npm run test:e2e`.
   pages, the installer is installed silently, started and uninstalled, and the portable zip
   is unpacked and started (`tests/e2e/smoke.mjs`). The Windows builds are attached to the
   run as artifacts.
-- `.github/workflows/release.yml` runs when a tag `v<version>` appears (the version must
-  match `package.json`) and publishes the installer, the portable zip and the update
-  metadata as a GitHub release. Push the tag with git, or publish a release with a new tag
-  on the GitHub website and the files are added to it. Installed copies find new versions
-  there.
+- `.github/workflows/release.yml` publishes the installer, the portable zip and the update
+  metadata as a GitHub release. Installed copies find new versions there.
+
+To release a version, raise `version` in `package.json`, describe the version under a
+`## <version>` heading in `CHANGELOG.md` (that section becomes the text of the release) and
+push to the default branch. When the CI run of that commit has passed, the release workflow
+builds the files, puts the tag `v<version>` on the commit and publishes the release. A
+version whose tag exists is left alone, so pushes that do not change the version release
+nothing; if CI or the release build fails, the next push that passes CI is released
+instead.
+
+A release can still be made by hand: push a tag `v<version>` with git (it must match
+`package.json`), or publish a release with a new tag on the GitHub website and the files
+are added to it.
 
 ## How it is built
 
