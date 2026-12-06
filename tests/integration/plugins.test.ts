@@ -624,7 +624,8 @@ describe.skipIf(!RCLONE)('rclone plugin', () => {
     expect(conf).toContain(`remote = ${target}`);
     expect(conf).toMatch(/password = \S+/);
     expect(conf).not.toContain('hunter2');
-    const revealed = spawnSync(RCLONE, ['reveal', /password = (\S+)/.exec(conf)![1]], { encoding: 'utf8' });
+    // "--": the obscured text is random and starts with "-" once in a while.
+    const revealed = spawnSync(RCLONE, ['reveal', '--', /password = (\S+)/.exec(conf)![1]], { encoding: 'utf8' });
     expect(revealed.stdout.trim()).toBe('-hunter2 with spaces');
 
     const test = await rc.testRemote('up');
