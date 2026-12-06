@@ -2,6 +2,17 @@
 
 The section of a version is used as the text of its GitHub release.
 
+## 0.2.1
+
+### Fixed
+
+- *Download update* in the installed app failed with "Cannot read properties of undefined
+  (reading 'downloadUpdate')". The update is downloaded and installed from inside the app
+  again.
+
+Versions 0.1.0 and 0.2.0 cannot update themselves because of this error: install 0.2.1
+once with the installer from this page. Settings and the download list are kept.
+
 ## 0.2.0
 
 ### New

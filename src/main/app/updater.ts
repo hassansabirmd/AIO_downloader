@@ -46,7 +46,11 @@ export class Updater extends EventEmitter {
   }
 
   private async updater() {
-    const { autoUpdater } = await import('electron-updater');
+    // electron-updater is a CommonJS module that defines "autoUpdater" with a getter. Node
+    // does not see such a getter as a named export of import(), only on the default export.
+    const mod = (await import('electron-updater')) as typeof import('electron-updater') & { default?: typeof import('electron-updater') };
+    const autoUpdater = mod.autoUpdater ?? mod.default?.autoUpdater;
+    if (!autoUpdater) throw new Error('The updater could not be loaded. Download the new version from the release page.');
     if (!this.wired) {
       this.wired = true;
       autoUpdater.autoDownload = false;
