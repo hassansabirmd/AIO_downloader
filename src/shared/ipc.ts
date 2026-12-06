@@ -7,6 +7,7 @@ import type {
   CurlParseResult,
   DeepPartial,
   EditOptions,
+  FolderSpec,
   GlobalStats,
   LogLine,
   MediaProbe,
@@ -28,6 +29,8 @@ import type {
   UpdateStatus,
 } from './types';
 
+import type { ListingScan, ListingScanOptions } from './listing';
+
 export const IPC_CALL = 'aio:call';
 export const IPC_EVENT = 'aio:event';
 
@@ -38,6 +41,7 @@ export interface Api {
   addTasks(specs: NewTaskSpec[], opts: AddOptions): Task[];
   addMultipart(spec: MultipartSpec, opts: AddOptions): Task;
   addPlaylist(spec: PlaylistSpec, opts: AddOptions): Task;
+  addFolder(spec: FolderSpec, opts: AddOptions): Task;
   startTasks(ids: string[]): void;
   pauseTasks(ids: string[]): void;
   cancelTasks(ids: string[]): void;
@@ -61,6 +65,9 @@ export interface Api {
   probeMedia(url: string, request: Partial<RequestOptions>, flat: boolean): MediaProbe;
   previewMediaCommand(spec: NewTaskSpec): string;
   discoverParts(urls: string[], request: Partial<RequestOptions>): { url: string; ok: boolean; size: number; status: number }[];
+  /** Reads a folder page of a web server (and its sub-folders) and lists the files in it. */
+  scanListing(url: string, request: Partial<RequestOptions>, options: ListingScanOptions): ListingScan;
+  stopListingScan(): void;
   parseCurl(text: string): CurlParseResult;
   pickLinksFile(): { path: string; text: string } | null;
   pickCookiesFile(): { path: string; cookies: string; count: number } | null;
@@ -149,6 +156,7 @@ export type MenuAction =
   | 'add-links'
   | 'add-media'
   | 'add-multipart'
+  | 'add-folder'
   | 'import-links'
   | 'import-curl'
   | 'export-list'

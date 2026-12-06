@@ -54,10 +54,11 @@ export function EditDialog(props: { ids: string[] }) {
   const group = single && first?.kind === 'group' ? first : null;
   const leaf = single && first && first.kind !== 'group' ? first : null;
   const isPart = (t: Task) => !!t.parentId && snapshot[t.parentId]?.group?.type === 'multipart';
-  const allFile = targets.every((t) => t.kind === 'file' || t.group?.type === 'multipart');
+  const allFile = targets.every((t) => t.kind === 'file' || t.group?.type === 'multipart' || t.group?.type === 'folder');
   const allMedia = targets.every((t) => t.kind === 'media' || t.group?.type === 'playlist');
   const allParts = targets.every(isPart);
-  const scope = allParts ? 'part' : targets.every((t) => t.kind === 'group') ? 'group' : 'file';
+  // The files of a folder listing only share how they are fetched, like the parts of a set.
+  const scope = allParts || targets.every((t) => t.group?.type === 'folder') ? 'part' : targets.every((t) => t.kind === 'group') ? 'group' : 'file';
   const members = group ? (group.group?.childIds.length ?? 0) : 0;
 
   // A group has no engine of its own; its members share one.
@@ -218,7 +219,9 @@ export function EditDialog(props: { ids: string[] }) {
                   <div className="subtle-box small">
                     {group.group?.type === 'multipart'
                       ? `Changes to the request, the connections and the speed limit apply to all ${members} parts. Checksum, unpacking and the destination apply to the joined file. To replace the link of one part, expand the set and edit that part.`
-                      : `Changes apply to all ${members} entries of this playlist that are not finished yet.`}
+                      : group.group?.type === 'folder'
+                        ? `Changes apply to all ${members} files of this folder that are not finished yet. A new destination keeps the sub-folders.`
+                        : `Changes apply to all ${members} entries of this playlist that are not finished yet.`}
                   </div>
                 </>
               )}

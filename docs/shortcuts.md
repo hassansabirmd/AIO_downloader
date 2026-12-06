@@ -7,6 +7,7 @@
 | Ctrl+N | Add links (any file) |
 | Ctrl+M | Add media (m3u8, video pages, playlists) |
 | Ctrl+Shift+N | Add a multi-part set |
+| Ctrl+Shift+D | Add a folder listing |
 | Ctrl+O | Import links from a text file |
 | Ctrl+Shift+V | Import a cURL command |
 

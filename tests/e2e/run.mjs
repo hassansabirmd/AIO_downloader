@@ -384,6 +384,48 @@ async function main() {
     await waitDone('readme.txt');
   });
 
+  await scenario('folder listing is scanned, filtered and downloaded with its sub-folders', async () => {
+    await clearList();
+    await openAdd(/Folder listing/);
+    // Without the closing slash: the server redirects to the folder.
+    await dialog().getByLabel('Link of the folder').fill(`${url}/pub`);
+    await dialog().getByRole('button', { name: 'Scan' }).click();
+    await dialog().getByText('7 of 7 files selected').waitFor();
+    await dialog().getByText('3 sub-folders read').waitFor();
+    assertEqual(await dialog().getByLabel('Save into a folder named').inputValue(), 'pub', 'suggested folder name');
+    await dialog().getByLabel('Skip files matching').fill('*.png');
+    await dialog().getByText('5 of 7 files selected').waitFor();
+    await dialog().locator('.listing-row', { hasText: 'main.c' }).locator('input').uncheck();
+    await dialog().getByText('4 of 7 files selected').waitFor();
+    await dialog().getByLabel('Save into a folder named').fill('mirror');
+    await shot('folder-dialog');
+    await dialog().getByRole('button', { name: 'Start now' }).click();
+    await dialog().waitFor({ state: 'detached' });
+    const group = await waitDone('mirror');
+    assertEqual(group.kind, 'group', 'task kind');
+    assertEqual(group.group.type, 'folder', 'group type');
+    assertEqual(group.group.childIds.length, 4, 'number of files');
+    const saved = (rel) => path.join(downloads, 'mirror', ...rel.split('/'));
+    assertEqual(fileHash(saved('disk image.iso')), sha256(content(300_000, 72)), 'disk image.iso SHA-256');
+    assertEqual(fileHash(saved('notes & more.txt')), sha256(content(1_500, 73)), 'notes & more.txt SHA-256');
+    assertEqual(fileHash(saved('docs/manual.pdf')), sha256(content(40_000, 74)), 'docs/manual.pdf SHA-256');
+    assert(fs.existsSync(saved('readme.txt')), 'readme.txt is missing');
+    assert(!fs.existsSync(saved('docs/img')), 'the filtered images were downloaded');
+    assert(!fs.existsSync(saved('src')), 'the unchecked file was downloaded');
+    await row('mirror').locator('.twisty').click();
+    await row('manual.pdf').waitFor();
+    await shot('folder-completed');
+
+    // A link that is not a folder page is explained instead of added.
+    await openAdd(/Folder listing/);
+    await dialog().getByLabel('Link of the folder').fill(`${url}/file/plain.bin?size=1000`);
+    await dialog().getByRole('button', { name: 'Scan' }).click();
+    await dialog().getByText(/is a file .* not a folder page/).waitFor();
+    assert(await dialog().getByRole('button', { name: 'Start now' }).isDisabled(), 'Start now should be disabled without files');
+    await page.keyboard.press('Escape');
+    await dialog().waitFor({ state: 'detached' });
+  });
+
   await scenario('POST with custom headers, cookies and payload', async () => {
     await clearList();
     await openAdd(/Links \(any file\)/);

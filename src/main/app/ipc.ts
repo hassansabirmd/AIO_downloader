@@ -13,6 +13,7 @@ import { runProcess } from '../core/proc';
 import { describeError } from '../engines/http/client';
 import { createClient } from '../engines/http/engine';
 import { probeHttp } from '../engines/http/probe';
+import { scanListing } from '../features/listing';
 import type { AppContext } from './context';
 
 const DOCS: { name: string; title: string }[] = [
@@ -53,12 +54,15 @@ export function registerIpc(ctx: AppContext): void {
     return p ? dialog.showSaveDialog(p, options) : dialog.showSaveDialog(options);
   };
 
+  let listingScan: AbortController | null = null;
+
   const handlers: ApiHandlers = {
     // ------------------------------------------------------------ tasks
     listTasks: () => manager.list(),
     addTasks: (specs, opts) => manager.addTasks(specs, opts),
     addMultipart: (spec, opts) => manager.addMultipart(spec, opts),
     addPlaylist: (spec, opts) => manager.addPlaylist(spec, opts),
+    addFolder: (spec, opts) => manager.addFolder(spec, opts),
     startTasks: (ids) => manager.start(ids),
     pauseTasks: (ids) => manager.pause(ids),
     cancelTasks: (ids) => manager.cancel(ids),
@@ -130,6 +134,17 @@ export function registerIpc(ctx: AppContext): void {
       } as unknown as Task;
       return ctx.ytdlp.previewCommand(fake);
     },
+    scanListing: async (url, request, options) => {
+      listingScan?.abort();
+      const controller = new AbortController();
+      listingScan = controller;
+      try {
+        return await scanListing(ctx.services, url, fullRequest(request), options, controller.signal);
+      } finally {
+        if (listingScan === controller) listingScan = null;
+      }
+    },
+    stopListingScan: () => listingScan?.abort(),
     discoverParts: async (urls, request) => {
       const req = fullRequest(request);
       const out: { url: string; ok: boolean; size: number; status: number }[] = [];

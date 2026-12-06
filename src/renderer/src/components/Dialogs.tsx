@@ -9,6 +9,7 @@ import { attempt, copyText, notify } from '../ui';
 import { AddLinksDialog } from './AddLinksDialog';
 import { AddMediaDialog } from './AddMediaDialog';
 import { EditDialog } from './EditDialog';
+import { FolderDialog } from './FolderDialog';
 import { MultipartDialog } from './MultipartDialog';
 
 const close = () => useApp.getState().openDialog(null);
@@ -320,6 +321,7 @@ export function Dialogs() {
       {dialog?.type === 'add-links' && <AddLinksDialog key={dialog.prefill?.url ?? dialog.text ?? 'links'} prefill={dialog.prefill} text={dialog.text} />}
       {dialog?.type === 'add-media' && <AddMediaDialog text={dialog.text} />}
       {dialog?.type === 'add-multipart' && <MultipartDialog />}
+      {dialog?.type === 'add-folder' && <FolderDialog url={dialog.url} />}
       {dialog?.type === 'curl' && <CurlDialog />}
       {dialog?.type === 'about' && <AboutDialog />}
       {dialog?.type === 'update' && <UpdateDialog />}

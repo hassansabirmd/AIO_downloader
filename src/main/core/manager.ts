@@ -12,6 +12,7 @@ import {
 } from '@shared/defaults';
 import type {
   AddOptions,
+  FolderSpec,
   EditOptions,
   EngineId,
   GlobalStats,
@@ -405,6 +406,39 @@ export class DownloadManager extends EventEmitter {
     this.tasks.set(group.id, group);
     this.syncGroup(group);
     this.touch(group);
+    this.pump();
+    return group;
+  }
+
+  /** Adds the files of a folder listing as one group. Every file is a download of its own and keeps its folder. */
+  addFolder(spec: FolderSpec, opts: AddOptions): Task {
+    const files = spec.files.filter((f) => f.url && f.url.trim());
+    if (!files.length) throw new Error('No files selected');
+    const name = spec.name.trim() || 'Folder';
+    const group = this.buildTask({ ...spec.base, kind: 'file', url: spec.url.trim() || files[0].url, name }, { kind: 'group', engine: 'none' });
+    group.group = { type: 'folder', childIds: [], join: { mode: 'none', outputName: '', keepParts: true } };
+    group.stages = [];
+    files.forEach((f, i) => {
+      const fileName = sanitizeFileName(f.name, '');
+      const child = this.buildTask(
+        {
+          ...spec.base,
+          kind: 'file',
+          url: f.url,
+          name: fileName || undefined,
+          // One file of many: a name or checksum typed for "the download" cannot be meant for each of them.
+          file: { ...spec.base.file, fileName, checksum: { algo: 'auto', value: '' } },
+          subDir: [group.subDir, f.dir].filter(Boolean).join('/'),
+        },
+        { parentId: group.id, partIndex: i },
+      );
+      group.group!.childIds.push(child.id);
+      this.register(child, opts.start);
+    });
+    this.tasks.set(group.id, group);
+    this.syncGroup(group);
+    this.touch(group);
+    this.log.info(`added folder "${name}" with ${files.length} file(s), start=${opts.start}`);
     this.pump();
     return group;
   }
@@ -1315,12 +1349,15 @@ export class DownloadManager extends EventEmitter {
   private async editGroup(group: Task, edit: TaskEdit, restart: boolean): Promise<void> {
     const info = group.group!;
     const multipart = info.type === 'multipart';
+    const folder = info.type === 'folder';
+    const oldBase = group.subDir;
     const forKids: TaskEdit = { request: edit.request, engine: edit.engine };
     if (edit.file) {
       // Parts are only downloaded: the name, the checksum and unpacking belong to the joined file.
       forKids.file = {};
       if (edit.file.speedLimit !== undefined) forKids.file.speedLimit = edit.file.speedLimit;
-      if (multipart && edit.file.splits !== undefined) forKids.file.splits = edit.file.splits;
+      if ((multipart || folder) && edit.file.splits !== undefined) forKids.file.splits = edit.file.splits;
+      if (folder && edit.file.extract !== undefined) forKids.file.extract = edit.file.extract;
     }
     if (!multipart) {
       if (edit.media) {
@@ -1332,7 +1369,14 @@ export class DownloadManager extends EventEmitter {
       forKids.subDir = edit.subDir;
     }
     for (const kid of this.children(group)) {
-      if (restart || kid.status !== 'completed') await this.applyEdit(kid, forKids, restart, false);
+      if (!restart && kid.status === 'completed') continue;
+      let own = forKids;
+      if (folder && edit.subDir !== undefined) {
+        // The files of a folder keep their place below the folder when it is saved somewhere else.
+        const inside = kid.subDir === oldBase ? '' : kid.subDir.startsWith(`${oldBase}/`) ? kid.subDir.slice(oldBase.length + 1) : oldBase ? '' : kid.subDir;
+        own = { ...forKids, subDir: [sanitizeRelDir(edit.subDir), inside].filter(Boolean).join('/') };
+      }
+      await this.applyEdit(kid, own, restart, false);
     }
 
     const name = edit.name?.trim();

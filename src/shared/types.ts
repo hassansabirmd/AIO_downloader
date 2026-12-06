@@ -122,7 +122,8 @@ export interface JoinOptions {
 }
 
 export interface GroupInfo {
-  type: 'multipart' | 'playlist';
+  /** multipart = parts of one file; playlist = media entries; folder = the files of a folder listing. */
+  type: 'multipart' | 'playlist' | 'folder';
   childIds: string[];
   join: JoinOptions;
 }
@@ -247,6 +248,17 @@ export interface MultipartSpec {
 export interface PlaylistSpec {
   name: string;
   entries: { url: string; title: string }[];
+  base: Omit<NewTaskSpec, 'url' | 'name'>;
+}
+
+/** The files of a folder listing, added as one group that keeps the folder structure. */
+export interface FolderSpec {
+  name: string;
+  /** Address of the folder that was scanned. */
+  url: string;
+  /** dir = folder below the scanned one ('' for the top), forward slashes. */
+  files: { url: string; dir: string; name: string }[];
+  /** base.subDir is the folder the listing is saved into; the files keep their folders below it. */
   base: Omit<NewTaskSpec, 'url' | 'name'>;
 }
 

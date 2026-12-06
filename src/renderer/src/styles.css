@@ -901,3 +901,42 @@ pre,
   background: var(--colorNeutralBackground3);
   border-bottom: 1px solid var(--colorNeutralStroke2);
 }
+
+/* ------------------------------------------------------------ folder listing dialog */
+.listing-files {
+  max-height: 240px;
+  min-height: 72px;
+  overflow: auto;
+  border: 1px solid var(--colorNeutralStroke2);
+  border-radius: 6px;
+  background: var(--colorNeutralBackground2);
+  font-size: 12px;
+}
+.listing-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 10px;
+  cursor: pointer;
+}
+.listing-row:hover {
+  background: var(--colorNeutralBackground1Hover);
+}
+.listing-row input {
+  flex-shrink: 0;
+  margin: 0;
+}
+.listing-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.listing-size {
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+.listing-more {
+  padding: 8px 10px;
+}

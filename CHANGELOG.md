@@ -2,6 +2,23 @@
 
 The section of a version is used as the text of its GitHub release.
 
+## 0.3.0
+
+### New
+
+- **Folder listings.** *Add → Folder listing* (*Ctrl+Shift+D*) downloads the files of a
+  folder page of a web server ("Index of /…"), with its sub-folders.
+  - **Scan** reads the folder and the folders below it, down to a level you choose, and
+    lists every file with its size where the page shows one.
+  - Filter the files with patterns (`*.zip, *.iso`, or skip `*.txt, thumbs/*`) and untick
+    single files.
+  - The files are saved in the same folders as on the server, below a folder you can name.
+  - Headers, cookies or a login profile from the *Request* tab are used for reading the
+    pages and for every file.
+  - The folder is one group in the list; its options can be edited later like any other
+    download, and a new destination keeps the sub-folders.
+  - Works with the folder pages of Apache, nginx, IIS, lighttpd, Caddy and similar servers.
+
 ## 0.2.1
 
 ### Fixed

@@ -76,6 +76,10 @@ function handleMenuAction(action: MenuAction): void {
       s.setPage('downloads');
       s.openDialog({ type: 'add-multipart' });
       break;
+    case 'add-folder':
+      s.setPage('downloads');
+      s.openDialog({ type: 'add-folder' });
+      break;
     case 'import-links':
       void attempt(api.pickLinksFile(), 'Could not read the file').then((r) => {
         if (!r) return;

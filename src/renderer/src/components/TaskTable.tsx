@@ -13,6 +13,7 @@ import {
   EditRegular,
   DocumentRegular,
   FolderOpenRegular,
+  FolderRegular,
   FolderZipRegular,
   OpenRegular,
   PauseRegular,
@@ -32,7 +33,7 @@ import { openEditDialog } from './EditDialog';
 const ROW_HEIGHT = 38;
 
 function KindIcon({ task }: { task: Task }) {
-  if (task.kind === 'group') return task.group?.type === 'playlist' ? <VideoClipMultipleRegular className="kind" /> : <FolderZipRegular className="kind" />;
+  if (task.kind === 'group') return task.group?.type === 'playlist' ? <VideoClipMultipleRegular className="kind" /> : task.group?.type === 'folder' ? <FolderRegular className="kind" /> : <FolderZipRegular className="kind" />;
   if (task.kind === 'media') return <VideoClipRegular className="kind" />;
   return <DocumentRegular className="kind" />;
 }

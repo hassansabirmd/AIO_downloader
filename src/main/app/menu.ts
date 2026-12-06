@@ -19,6 +19,7 @@ export function buildMenu(ctx: AppContext): void {
         { label: 'Add &Links…', accelerator: 'CmdOrCtrl+N', click: act('add-links') },
         { label: 'Add &Media (m3u8 / video)…', accelerator: 'CmdOrCtrl+M', click: act('add-media') },
         { label: 'Add Multi-&part Set…', accelerator: 'CmdOrCtrl+Shift+N', click: act('add-multipart') },
+        { label: 'Add Folder Listin&g…', accelerator: 'CmdOrCtrl+Shift+D', click: act('add-folder') },
         { type: 'separator' },
         { label: '&Import Links from Text File…', accelerator: 'CmdOrCtrl+O', click: act('import-links') },
         { label: 'Import from c&URL Command…', accelerator: 'CmdOrCtrl+Shift+V', click: act('import-curl') },

@@ -12,6 +12,7 @@ import {
   DismissCircleRegular,
   DocumentTextRegular,
   EditRegular,
+  FolderArrowRightRegular,
   FolderZipRegular,
   PanelBottomRegular,
   PauseRegular,
@@ -64,6 +65,9 @@ function Toolbar() {
             </MenuItem>
             <MenuItem icon={<FolderZipRegular />} secondaryContent="Ctrl+Shift+N" onClick={() => open({ type: 'add-multipart' })}>
               Multi-part set (.001, .part1 …)…
+            </MenuItem>
+            <MenuItem icon={<FolderArrowRightRegular />} secondaryContent="Ctrl+Shift+D" onClick={() => open({ type: 'add-folder' })}>
+              Folder listing (all files of a web folder)…
             </MenuItem>
             <MenuItem
               icon={<DocumentTextRegular />}

@@ -103,7 +103,43 @@ const MIME: Record<string, string> = {
  *  /echo                         returns a JSON description of the request
  *  /redirect?to=<url>&code=302   redirect
  *  /static/<path>                files below staticRoot (optional ?needheader=)
+ *  /pub/…                        a folder tree with Apache-style index pages (see LISTING)
+ *  /private/…                    the same tree, 403 without the header "X-Token: letmein"
  */
+
+/** The folder tree behind /pub/ and /private/: path below the root → [size, seed]. */
+export const LISTING: Record<string, [number, number]> = {
+  'readme.txt': [2_000, 71],
+  'disk image.iso': [300_000, 72],
+  'notes & more.txt': [1_500, 73],
+  'docs/manual.pdf': [40_000, 74],
+  'docs/img/cover.png': [9_000, 75],
+  'docs/img/back.png': [8_000, 76],
+  'src/main.c': [3_000, 77],
+};
+
+function listingPage(root: string, dir: string): string | null {
+  const files: [string, number][] = [];
+  const dirs = new Set<string>();
+  let known = dir === '';
+  for (const [p, [size]] of Object.entries(LISTING)) {
+    if (!p.startsWith(dir)) continue;
+    known = true;
+    const rest = p.slice(dir.length);
+    const slash = rest.indexOf('/');
+    if (slash === -1) files.push([rest, size]);
+    else dirs.add(rest.slice(0, slash));
+  }
+  if (!known) return null;
+  const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  const rows = [
+    `<tr><th valign="top"><img src="/icons/blank.gif" alt="[ICO]"></th><th><a href="?C=N;O=D">Name</a></th><th><a href="?C=M;O=A">Last modified</a></th><th><a href="?C=S;O=A">Size</a></th></tr>`,
+    `<tr><td valign="top"><img src="/icons/back.gif" alt="[PARENTDIR]"></td><td><a href="/${root}/${dir.replace(/[^/]+\/$/, '')}">Parent Directory</a></td><td>&nbsp;</td><td align="right">  - </td></tr>`,
+    ...[...dirs].map((d) => `<tr><td valign="top"><img src="/icons/folder.gif" alt="[DIR]"></td><td><a href="${encodeURIComponent(d)}/">${esc(d)}/</a></td><td align="right">2025-01-01 10:00  </td><td align="right">  - </td></tr>`),
+    ...files.map(([f, size]) => `<tr><td valign="top"><img src="/icons/unknown.gif" alt="[   ]"></td><td><a href="${encodeURIComponent(f)}">${esc(f)}</a></td><td align="right">2025-01-01 10:00  </td><td align="right">${size < 1024 ? size : `${(size / 1024).toFixed(1)}K`}</td></tr>`),
+  ];
+  return `<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 3.2 Final//EN">\n<html><head><title>Index of /${root}/${esc(dir)}</title></head><body>\n<h1>Index of /${root}/${esc(dir)}</h1>\n<table>\n${rows.join('\n')}\n</table>\n<address>Apache/2.4.58 Server at 127.0.0.1</address>\n</body></html>\n`;
+}
 export async function startTestServer(staticRoot = ''): Promise<TestServer> {
   const requests: RequestRecord[] = [];
   const hits = new Map<string, number>();
@@ -182,7 +218,34 @@ export async function startTestServer(staticRoot = ''): Promise<TestServer> {
     }
 
     let data: Buffer | null = null;
-    if (pathname.startsWith('/file/')) {
+    const listed = /^\/(pub|private)(\/.*)?$/.exec(pathname);
+    if (listed) {
+      if (listed[1] === 'private' && req.headers['x-token'] !== 'letmein') {
+        res.writeHead(403, { 'content-type': 'text/plain' });
+        res.end('forbidden');
+        return;
+      }
+      if (listed[2] === undefined) {
+        res.writeHead(301, { location: `/${listed[1]}/` });
+        res.end();
+        return;
+      }
+      const rel = listed[2].slice(1);
+      const entry = LISTING[rel];
+      if (entry) data = content(entry[0], entry[1]);
+      else {
+        const page = rel === '' || rel.endsWith('/') ? listingPage(listed[1], rel) : null;
+        if (page === null) {
+          res.writeHead(404, { 'content-type': 'text/plain' });
+          res.end('not found');
+          return;
+        }
+        const html = Buffer.from(page);
+        res.writeHead(200, { 'content-type': 'text/html;charset=UTF-8', 'content-length': html.length });
+        res.end(html);
+        return;
+      }
+    } else if (pathname.startsWith('/file/')) {
       data = content(Number(q.get('size') || 1024 * 1024), Number(q.get('seed') || 1));
     } else if (pathname.startsWith('/parts/')) {
       const m = /\.(\d+)$/.exec(pathname) || /part(\d+)/.exec(pathname);
