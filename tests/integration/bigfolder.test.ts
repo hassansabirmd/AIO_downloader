@@ -171,7 +171,7 @@ describe.skipIf(!process.env.AIO_TEST_MILLION)('a list of a million files', () =
     for (let i = 0; i < N; i++) {
       const dir = `data/set${pad(i % 997, 3)}/part${pad(Math.floor(i / 997) % 50, 2)}`;
       const line = `${JSON.stringify([dir, `file-${pad(i, 7)}.${i % 10 === 0 ? 'txt' : 'bin'}`, 1000 + (i % 5000), `http://127.0.0.1:1/pub/${dir}/file-${pad(i, 7)}.bin`])}\n`;
-      if (!out.write(line)) await new Promise((r) => out.once('drain', r));
+      if (!out.write(line)) await new Promise<void>((r) => out.once('drain', () => r()));
     }
     await new Promise<void>((r) => out.end(() => r()));
     const mb = () => Math.round(process.memoryUsage().rss / 1024 / 1024);
