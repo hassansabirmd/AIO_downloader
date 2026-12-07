@@ -2,6 +2,16 @@
 
 The section of a version is used as the text of its GitHub release.
 
+## 0.4.1
+
+### Fixed
+
+- A click outside a dialog no longer closes it. An accidental click next to the folder
+  listing dialog threw away a running or finished scan, and the other add and edit dialogs
+  lost what was typed. Dialogs close with *Cancel*, the buttons that finish them, or *Esc*.
+- While a folder scan is running, *Esc* does not close the dialog either; press **Stop**
+  first.
+
 ## 0.4.0
 
 ### New

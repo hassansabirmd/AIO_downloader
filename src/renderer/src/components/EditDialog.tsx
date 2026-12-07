@@ -161,7 +161,7 @@ export function EditDialog(props: { ids: string[] }) {
   const progress = current.progress.total > 0 ? `${formatBytes(current.progress.downloaded)} of ${formatBytes(current.progress.total)}` : current.progress.downloaded > 0 ? formatBytes(current.progress.downloaded) : '';
 
   return (
-    <Dialog open modalType="modal" onOpenChange={(_, d) => !d.open && close()}>
+    <Dialog open modalType="modal" onOpenChange={(_, d) => !d.open && d.type !== 'backdropClick' && close()}>
       <DialogSurface className="dlg-wide">
         <DialogBody>
           <DialogTitle>{single ? 'Edit options' : `Edit options of ${targets.length} downloads`}</DialogTitle>

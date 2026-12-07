@@ -340,7 +340,7 @@ export function AddMediaDialog(props: { text?: string }) {
   };
 
   return (
-    <Dialog open modalType="modal" onOpenChange={(_, d) => !d.open && close()}>
+    <Dialog open modalType="modal" onOpenChange={(_, d) => !d.open && d.type !== 'backdropClick' && close()}>
       <DialogSurface className="dlg-wide">
         <DialogBody>
           <DialogTitle>Add media (m3u8, video pages, playlists)</DialogTitle>

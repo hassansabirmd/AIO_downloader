@@ -168,7 +168,7 @@ export function FolderDialog(props: { url?: string }) {
   const offSet = new Set(off);
 
   return (
-    <Dialog open modalType="modal" onOpenChange={(_, d) => !d.open && close()}>
+    <Dialog open modalType="modal" onOpenChange={(_, d) => !d.open && d.type !== 'backdropClick' && !(scanning && d.type === 'escapeKeyDown') && close()}>
       <DialogSurface className="dlg-wide">
         <DialogBody>
           <DialogTitle>Add a folder listing</DialogTitle>

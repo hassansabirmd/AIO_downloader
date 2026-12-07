@@ -392,6 +392,11 @@ async function main() {
     await dialog().getByRole('button', { name: 'Scan' }).click();
     await dialog().getByText('7 of 7 files selected').waitFor();
     await dialog().getByText('3 sub-folders read').waitFor();
+    // A click next to the dialog must not close it and throw the scan away.
+    await page.mouse.click(6, 300);
+    await sleep(400);
+    assert(await dialog().isVisible(), 'a click outside the dialog closed it');
+    await dialog().getByText('7 of 7 files selected').waitFor();
     assertEqual(await dialog().getByLabel('Save into a folder named').inputValue(), 'pub', 'suggested folder name');
     await dialog().getByLabel('Skip files matching').fill('*.png');
     await dialog().getByText('5 of 7 files selected').waitFor();

@@ -48,7 +48,7 @@ function CurlDialog() {
 
   const req = result?.ok ? result.request : null;
   return (
-    <Dialog open modalType="modal" onOpenChange={(_, d) => !d.open && close()}>
+    <Dialog open modalType="modal" onOpenChange={(_, d) => !d.open && d.type !== 'backdropClick' && close()}>
       <DialogSurface className="dlg-mid">
         <DialogBody>
           <DialogTitle>Import a cURL command</DialogTitle>
@@ -125,7 +125,7 @@ function AboutDialog() {
       ]
     : [];
   return (
-    <Dialog open modalType="modal" onOpenChange={(_, d) => !d.open && close()}>
+    <Dialog open modalType="modal" onOpenChange={(_, d) => !d.open && d.type !== 'backdropClick' && close()}>
       <DialogSurface className="dlg-mid">
         <DialogBody>
           <DialogTitle>About {APP_NAME}</DialogTitle>
@@ -174,7 +174,7 @@ function UpdateDialog() {
   const u = useApp((s) => s.update);
   const state = u?.state ?? 'checking';
   return (
-    <Dialog open modalType="modal" onOpenChange={(_, d) => !d.open && close()}>
+    <Dialog open modalType="modal" onOpenChange={(_, d) => !d.open && d.type !== 'backdropClick' && close()}>
       <DialogSurface className="dlg-mid">
         <DialogBody>
           <DialogTitle>Software update</DialogTitle>
@@ -245,7 +245,7 @@ function RemoveDialog({ ids }: { ids: string[] }) {
   }, []);
   if (!confirm) return null;
   return (
-    <Dialog open modalType="alert" onOpenChange={(_, d) => !d.open && close()}>
+    <Dialog open modalType="alert" onOpenChange={(_, d) => !d.open && d.type !== 'backdropClick' && close()}>
       <DialogSurface style={{ maxWidth: 480 }}>
         <DialogBody>
           <DialogTitle>
