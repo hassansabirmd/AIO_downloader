@@ -1,7 +1,7 @@
 {
   "name": "aio-downloader",
   "productName": "AIO Downloader",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "description": "All-in-one download manager: media (yt-dlp/ffmpeg), segmented HTTP, aria2c, cloud upload and scripting plugins.",
   "author": "AIO Downloader contributors",
   "license": "MIT",

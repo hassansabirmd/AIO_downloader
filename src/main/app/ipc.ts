@@ -8,12 +8,12 @@ import { parseCurl } from '@shared/curl';
 import { APP_NAME, defaultRequest, REPO_URL } from '@shared/defaults';
 import { IPC_CALL, type ApiHandlers } from '@shared/ipc';
 import type { RequestOptions, SitePreset, Task } from '@shared/types';
-import { deepMerge, redactValue, uid } from '@shared/util';
+import { deepMerge, redactValue, sanitizeFileName, uid } from '@shared/util';
 import { runProcess } from '../core/proc';
 import { describeError } from '../engines/http/client';
 import { createClient } from '../engines/http/engine';
 import { probeHttp } from '../engines/http/probe';
-import { scanListing } from '../features/listing';
+import { ListingStore } from '../features/listingStore';
 import type { AppContext } from './context';
 
 const DOCS: { name: string; title: string }[] = [
@@ -55,6 +55,7 @@ export function registerIpc(ctx: AppContext): void {
   };
 
   let listingScan: AbortController | null = null;
+  const listings = new ListingStore(ctx.services.dataDir);
 
   const handlers: ApiHandlers = {
     // ------------------------------------------------------------ tasks
@@ -62,7 +63,15 @@ export function registerIpc(ctx: AppContext): void {
     addTasks: (specs, opts) => manager.addTasks(specs, opts),
     addMultipart: (spec, opts) => manager.addMultipart(spec, opts),
     addPlaylist: (spec, opts) => manager.addPlaylist(spec, opts),
-    addFolder: (spec, opts) => manager.addFolder(spec, opts),
+    addFolder: async (spec, opts) => {
+      const info = listings.summary(spec.listingId);
+      const list = await listings.pick(spec.listingId, spec.selection, spec.keepFolders);
+      if (!list.count) {
+        await fs.promises.rm(list.path, { force: true }).catch(() => {});
+        throw new Error('No files selected');
+      }
+      return manager.addFolder({ name: spec.name, url: info.url, list, base: spec.base }, opts);
+    },
     startTasks: (ids) => manager.start(ids),
     pauseTasks: (ids) => manager.pause(ids),
     cancelTasks: (ids) => manager.cancel(ids),
@@ -139,12 +148,32 @@ export function registerIpc(ctx: AppContext): void {
       const controller = new AbortController();
       listingScan = controller;
       try {
-        return await scanListing(ctx.services, url, fullRequest(request), options, controller.signal);
+        return await listings.scan(ctx.services, url, fullRequest(request), options, controller.signal, (p) => ctx.send('listing:progress', p));
       } finally {
         if (listingScan === controller) listingScan = null;
       }
     },
     stopListingScan: () => listingScan?.abort(),
+    queryListing: (id, selection, limit) => listings.query(id, selection, Math.max(0, Math.min(2000, limit))),
+    saveListing: async (id, selection) => {
+      const info = listings.summary(id);
+      const r = await showSave({
+        title: 'Save the file list',
+        defaultPath: `${sanitizeFileName(info.name, 'folder')} file list.jsonl`,
+        filters: [
+          { name: 'File list that can be opened again', extensions: ['jsonl'] },
+          { name: 'Table: folder, name, size, link', extensions: ['csv'] },
+          { name: 'Links only, one per line', extensions: ['txt'] },
+        ],
+      });
+      if (r.canceled || !r.filePath) return null;
+      return { path: r.filePath, count: await listings.save(id, selection, r.filePath) };
+    },
+    openListing: async () => {
+      const r = await showOpen({ title: 'Open a saved file list', properties: ['openFile'], filters: [{ name: 'File lists', extensions: ['jsonl', 'txt'] }, { name: 'All files', extensions: ['*'] }] });
+      if (r.canceled || !r.filePaths[0]) return null;
+      return listings.open(r.filePaths[0]);
+    },
     discoverParts: async (urls, request) => {
       const req = fullRequest(request);
       const out: { url: string; ok: boolean; size: number; status: number }[] = [];

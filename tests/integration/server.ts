@@ -105,6 +105,8 @@ const MIME: Record<string, string> = {
  *  /static/<path>                files below staticRoot (optional ?needheader=)
  *  /pub/…                        a folder tree with Apache-style index pages (see LISTING)
  *  /private/…                    the same tree, 403 without the header "X-Token: letmein"
+ *  /big-<files>-<dirs>/…         a generated tree: <dirs> folders d00, d01 … with <files> files in all (see bigFile)
+ *  /gone-<files>-<dirs>/…        the same pages, but every file answers 404
  */
 
 /** The folder tree behind /pub/ and /private/: path below the root → [size, seed]. */
@@ -117,6 +119,27 @@ export const LISTING: Record<string, [number, number]> = {
   'docs/img/back.png': [8_000, 76],
   'src/main.c': [3_000, 77],
 };
+
+/** Size and seed of file number `i` in folder number `d` of a /big-…/ tree. */
+export function bigFile(d: number, i: number): [number, number] {
+  return [200 + ((d * 7 + i) % 50), 1000 + d * 1000 + i];
+}
+
+/** How many files folder `d` of a /big-<files>-<dirs>/ tree holds. */
+export function bigCount(files: number, dirs: number, d: number): number {
+  return Math.floor(files / dirs) + (d < files % dirs ? 1 : 0);
+}
+
+const pad = (n: number, width: number) => String(n).padStart(width, '0');
+
+function bigPage(files: number, dirs: number, rest: string): string | null {
+  const row = (href: string, size: string) => `<a href="${href}">${href}</a>   01-Jan-2025 10:00   ${size}`;
+  if (rest === '') return `<html><body><h1>Index of /</h1><pre><a href="../">../</a>\n${Array.from({ length: dirs }, (_, d) => row(`d${pad(d, 2)}/`, '-')).join('\n')}\n</pre></body></html>`;
+  const m = /^d(\d+)\/$/.exec(rest);
+  if (!m || Number(m[1]) >= dirs) return null;
+  const d = Number(m[1]);
+  return `<html><body><h1>Index of /${rest}</h1><pre><a href="../">../</a>\n${Array.from({ length: bigCount(files, dirs, d) }, (_, i) => row(`f${pad(i, 5)}.bin`, String(bigFile(d, i)[0]))).join('\n')}\n</pre></body></html>`;
+}
 
 function listingPage(root: string, dir: string): string | null {
   const files: [string, number][] = [];
@@ -219,7 +242,25 @@ export async function startTestServer(staticRoot = ''): Promise<TestServer> {
 
     let data: Buffer | null = null;
     const listed = /^\/(pub|private)(\/.*)?$/.exec(pathname);
-    if (listed) {
+    const big = /^\/(big|gone)-(\d+)-(\d+)\/(.*)$/.exec(pathname);
+    if (big) {
+      const [files, dirs] = [Number(big[2]), Number(big[3])];
+      const f = /^d(\d+)\/f(\d+)\.bin$/.exec(big[4]);
+      if (f && big[1] === 'big' && Number(f[1]) < dirs && Number(f[2]) < bigCount(files, dirs, Number(f[1]))) {
+        data = content(...bigFile(Number(f[1]), Number(f[2])));
+      } else {
+        const page = f ? null : bigPage(files, dirs, big[4]);
+        if (page === null) {
+          res.writeHead(404, { 'content-type': 'text/plain' });
+          res.end('not found');
+          return;
+        }
+        const html = Buffer.from(page);
+        res.writeHead(200, { 'content-type': 'text/html', 'content-length': html.length });
+        res.end(html);
+        return;
+      }
+    } else if (listed) {
       if (listed[1] === 'private' && req.headers['x-token'] !== 'letmein') {
         res.writeHead(403, { 'content-type': 'text/plain' });
         res.end('forbidden');

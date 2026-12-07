@@ -57,6 +57,8 @@ export async function scanListing(
   signal: AbortSignal,
   /** Overrides the limits of the settings (0 = no limit). */
   override?: { files: number; folders: number },
+  /** Receives the files as they are found; scan.files then stays empty (a large scan does not fit in memory). */
+  sink?: { file: (f: ListingFile) => void; progress?: (folders: number, files: number) => void },
 ): Promise<ListingScan> {
   const set = services.settings.get().listing;
   const cap = (n: number) => (Number.isFinite(n) && n > 0 ? Math.floor(n) : Infinity);
@@ -66,7 +68,7 @@ export async function scanListing(
   const maxDepth = options.recursive ? Math.max(1, Math.min(50, Math.floor(options.maxDepth) || 1)) : 0;
 
   const first = await fetchPage(services, start, request, signal);
-  const scan: ListingScan = { url: first.url, name: folderNameFromUrl(first.url), files: [], folders: 0, skippedFolders: 0, truncated: false, stopped: false, errors: [] };
+  const scan: ListingScan = { url: first.url, name: folderNameFromUrl(first.url), files: [], fileCount: 0, bytes: 0, folders: 0, skippedFolders: 0, truncated: false, stopped: false, errors: [] };
   const seen = new Set<string>([first.url]);
   const queue: { url: string; dir: string; depth: number }[] = [];
   let reads = 0;
@@ -79,13 +81,17 @@ export async function scanListing(
         seen.add(e.url);
         if (depth >= maxDepth) scan.skippedFolders++;
         else queue.push({ url: e.url, dir: dir ? `${dir}/${e.name}` : e.name, depth: depth + 1 });
-      } else if (scan.files.length >= limits.files) {
+      } else if (scan.fileCount >= limits.files) {
         scan.truncated = true;
       } else {
         const file: ListingFile = { url: e.url, dir, name: e.name, size: e.size };
-        scan.files.push(file);
+        scan.fileCount++;
+        if (e.size > 0) scan.bytes += e.size;
+        if (sink) sink.file(file);
+        else scan.files.push(file);
       }
     }
+    sink?.progress?.(scan.folders, scan.fileCount);
     return entries.length;
   };
 
@@ -94,7 +100,7 @@ export async function scanListing(
       if (signal.aborted) return;
       const job = queue.shift();
       if (!job) return;
-      if (reads >= limits.folders || scan.files.length >= limits.files) {
+      if (reads >= limits.folders || scan.fileCount >= limits.files) {
         scan.truncated = true;
         scan.skippedFolders++;
         continue;
@@ -106,7 +112,7 @@ export async function scanListing(
         take(page, job.dir, job.depth);
       } catch (err) {
         if (signal.aborted) return;
-        scan.errors.push(`${job.dir}/: ${describeError(err)}`);
+        if (scan.errors.length < 200) scan.errors.push(`${job.dir}/: ${describeError(err)}`);
       }
     }
   };

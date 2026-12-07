@@ -126,6 +126,29 @@ export interface GroupInfo {
   type: 'multipart' | 'playlist' | 'folder';
   childIds: string[];
   join: JoinOptions;
+  /**
+   * Folder listings only. The files of the folder are kept in a list file and enter the
+   * download list a few hundred at a time, so that a folder with a million files costs no
+   * more memory than a small one. childIds are the files that are in the list right now.
+   */
+  source?: FolderSource;
+}
+
+export interface FolderSource {
+  /** Files in the folder. */
+  total: number;
+  /** Sum of the sizes the server showed; exact only when `sized`. */
+  totalBytes: number;
+  sized: boolean;
+  /** Next file to take from the list: its number and its position in the list file. */
+  index: number;
+  offset: number;
+  /** Files that are finished and were taken out of the download list again. */
+  done: number;
+  doneBytes: number;
+  /** The folder is being worked through: files that enter the list are queued, not held. */
+  active: boolean;
+  engine: EngineId | 'auto';
 }
 
 export interface ProbeInfo {
@@ -256,8 +279,10 @@ export interface FolderSpec {
   name: string;
   /** Address of the folder that was scanned. */
   url: string;
-  /** dir = folder below the scanned one ('' for the top), forward slashes. */
-  files: { url: string; dir: string; name: string }[];
+  /** dir = folder below the scanned one ('' for the top), forward slashes. Either this … */
+  files?: { url: string; dir: string; name: string; size?: number }[];
+  /** … or a list file with one file per line (see encodeListLine), which the manager takes over. */
+  list?: { path: string; count: number; bytes: number; sized: boolean };
   /** base.subDir is the folder the listing is saved into; the files keep their folders below it. */
   base: Omit<NewTaskSpec, 'url' | 'name'>;
 }

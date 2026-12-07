@@ -2,6 +2,39 @@
 
 The section of a version is used as the text of its GitHub release.
 
+## 0.4.0
+
+### New
+
+- **Save a scanned folder list without downloading.** *Save list…* in the folder listing
+  dialog writes the selected files to a file: `.jsonl` (can be opened again), `.csv` (a
+  table with folder, name, size and link) or `.txt` (links only).
+- **Open saved list…** loads such a list in place of a scan, to filter it and download from
+  it later.
+- The scan shows how many files and folders it has found while it runs.
+
+### Fixed
+
+- **Very large folders no longer exhaust the memory.** Adding a folder with about a million
+  files made the app crash. A scan is now kept on disk instead of in memory, and a folder
+  with more than 500 files enters the download list a few hundred files at a time:
+  finished files leave the list (their results stay on disk), failed ones stay for a retry,
+  and the group row counts the whole folder. The position survives closing the app.
+- A folder stops taking new files when 1,000 of them have failed, instead of failing
+  through the rest.
+- Two downloads that finished at the same moment under the same file name could replace
+  one another instead of one being renamed.
+- A download that finished while the app was closing could be fetched again on the next
+  start.
+- On Windows the temporary folder is no longer marked hidden once per download, which
+  started one extra process for every file.
+
+### Changed
+
+- *Select all* and *Select none* in the folder dialog are gone: all files that pass the
+  filters are selected, single files can be unticked, and *Tick all again* undoes that.
+- The files of a folder are announced once, by the folder, when all of them are done.
+
 ## 0.3.1
 
 ### Changed

@@ -416,6 +416,33 @@ async function main() {
     await row('manual.pdf').waitFor();
     await shot('folder-completed');
 
+    // A large folder: only the files in progress are in the list, and finished ones leave it.
+    await clearList();
+    await call('setSettings', { network: { maxConcurrent: 12 } });
+    await openAdd(/Folder listing/);
+    await dialog().getByLabel('Link of the folder').fill(`${url}/big-520-4/`);
+    await dialog().getByRole('button', { name: 'Scan' }).click();
+    await dialog().getByText('520 of 520 files selected').waitFor();
+    await dialog().getByText(/worked through a few hundred files at a time/).waitFor();
+    await shot('folder-dialog-large');
+    await dialog().getByRole('button', { name: 'Start now' }).click();
+    await dialog().waitFor({ state: 'detached' });
+    await row('big-520-4').getByText(/\d+\/520 done/).waitFor();
+    let most = 0;
+    const big = await waitTask('big-520-4', (t) => {
+      most = Math.max(most, t.group.childIds.length);
+      return t.status === 'completed' || t.status === 'failed';
+    }, 'completed', 180_000);
+    assertEqual(big.status, 'completed', 'large folder status');
+    assert(most <= 200, `${most} files of the large folder were in the list at once`);
+    assertEqual(big.group.source.done, 520, 'files counted as done');
+    assertEqual((await tasks()).length, 1, 'rows left in the list');
+    const count = (dir) => fs.readdirSync(dir, { withFileTypes: true }).reduce((n, e) => n + (e.isDirectory() ? count(path.join(dir, e.name)) : 1), 0);
+    assertEqual(count(path.join(downloads, 'big-520-4')), 520, 'files on disk');
+    await row('big-520-4').getByText('520/520 done').waitFor();
+    await shot('folder-large-completed');
+    await call('setSettings', { network: { maxConcurrent: 3 } });
+
     // A link that is not a folder page is explained instead of added.
     await openAdd(/Folder listing/);
     await dialog().getByLabel('Link of the folder').fill(`${url}/file/plain.bin?size=1000`);

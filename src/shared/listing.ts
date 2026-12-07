@@ -30,6 +30,10 @@ export interface ListingScan {
   /** Name of the folder, taken from its address. */
   name: string;
   files: ListingFile[];
+  /** Number of files found (also when they went to a sink instead of `files`). */
+  fileCount: number;
+  /** Sum of the sizes the pages show. */
+  bytes: number;
   /** Sub-folders that were read. */
   folders: number;
   /** Sub-folders that were seen but not read (recursion off or too deep). */
@@ -41,6 +45,70 @@ export interface ListingScan {
   /** Folders that could not be read. */
   errors: string[];
 }
+
+/** What a finished scan (or a list opened from a file) holds. The files themselves stay on disk in the main process. */
+export interface ListingSummary {
+  /** Handle for queryListing, saveListing and addFolder. */
+  id: string;
+  url: string;
+  name: string;
+  /** Number of files found. */
+  count: number;
+  /** Sum of the sizes the pages show. */
+  bytes: number;
+  folders: number;
+  skippedFolders: number;
+  truncated: boolean;
+  stopped: boolean;
+  errors: string[];
+  /** Path of the list file when the list was opened from one. */
+  source: string;
+}
+
+/** Which files of a listing are meant: the two pattern lists, minus single files that were unticked. */
+export interface ListingSelection {
+  include: string;
+  exclude: string;
+  /** Links of files that are left out although they match. */
+  off: string[];
+}
+
+export interface ListingPage {
+  /** Files that pass the patterns. */
+  matching: number;
+  /** Matching files that are not unticked. */
+  chosen: number;
+  /** Sum of the known sizes of the chosen files. */
+  bytes: number;
+  /** At least one chosen file has a known size. */
+  sized: boolean;
+  /** The first matching files, for display. */
+  rows: ListingFile[];
+}
+
+export interface ListingProgress {
+  folders: number;
+  files: number;
+}
+
+/** One file per line in a saved list: ["folder", "name", size, "link"]. */
+export function encodeListLine(f: ListingFile): string {
+  return JSON.stringify([f.dir, f.name, f.size, f.url]);
+}
+
+export function decodeListLine(line: string): ListingFile | null {
+  if (line.charCodeAt(0) !== 91 /* [ */) return null;
+  try {
+    const v = JSON.parse(line) as unknown;
+    if (!Array.isArray(v) || typeof v[3] !== 'string' || !v[3]) return null;
+    return { dir: typeof v[0] === 'string' ? v[0] : '', name: typeof v[1] === 'string' ? v[1] : '', size: typeof v[2] === 'number' && Number.isFinite(v[2]) ? v[2] : -1, url: v[3] };
+  } catch {
+    return null;
+  }
+}
+
+/** First line of a saved list. */
+export const LIST_FILE_MARK = 'aioFolderList';
 
 const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
 

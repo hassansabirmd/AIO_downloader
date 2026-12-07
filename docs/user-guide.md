@@ -320,7 +320,44 @@ scanning: the same request settings are used for reading the pages and for every
 Connections, speed limit, engine and unpacking of archives are on *Download options*.
 
 The folder is one group in the list. Every file in it is an ordinary download with its own
-progress, retry and checksum log, and goes through script and upload on its own.
+progress, retry and checksum log, and goes through script and upload on its own. Each file
+is saved in the folder it has on the server, below the folder you named.
+
+### Saving the list instead of downloading
+
+**Save list…** writes the selected files to a file and downloads nothing. The file type
+decides the form:
+
+| Type | Content | Use |
+|---|---|---|
+| `.jsonl` | Folder, name, size and link of every file | **Open saved list…** reads it again later, with the folders intact |
+| `.csv` | The same as a table | For a spreadsheet |
+| `.txt` | The links, one per line | For other tools; opened here, the files lose their folders |
+
+**Open saved list…** in the same dialog loads such a list in place of a scan: filter it,
+untick files and start the download as usual. Links in a saved list can expire, like any
+link; scan again if they do.
+
+### Very large folders
+
+A server can list hundreds of thousands of files. The scan and the list in the dialog are
+kept on disk, so the size does not matter: the dialog shows counts and the first 400 files,
+and the filters work on all of them (counting a million files takes a few seconds).
+
+A folder with more than 500 files is worked through **a few hundred files at a time**:
+
+- The group row shows the whole folder (`12,345/1,000,000 done`). Expanded, it shows the
+  files that are waiting or running right now.
+- A finished file leaves the list; its result stays where it was saved. Failed files stay
+  in the list so that they can be retried or edited.
+- *Pause* and *Start* on the group row stop and continue the whole folder. Closing the app
+  keeps the position; the folder continues from there.
+- If 1,000 files have failed, the folder stops taking new files and says so: something is
+  wrong with all of them (an expired login, a missing header). Correct it with *Edit
+  options* on the group and retry.
+- *Edit options* on the group applies to the files in the list and to all that follow.
+
+Folders with up to 500 files stay in the list whole, finished files included.
 
 It works with the folder pages of Apache, nginx, IIS, lighttpd, Caddy, Python's
 `http.server` and similar: any page whose links lead to the files and folders directly

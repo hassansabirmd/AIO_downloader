@@ -59,11 +59,11 @@ export function EditDialog(props: { ids: string[] }) {
   const allParts = targets.every(isPart);
   // The files of a folder listing only share how they are fetched, like the parts of a set.
   const scope = allParts || targets.every((t) => t.group?.type === 'folder') ? 'part' : targets.every((t) => t.kind === 'group') ? 'group' : 'file';
-  const members = group ? (group.group?.childIds.length ?? 0) : 0;
+  const members = group ? (group.group?.source?.total ?? group.group?.childIds.length ?? 0) : 0;
 
   // A group has no engine of its own; its members share one.
   const engineOf = (t: Task | undefined): EngineChoice => {
-    const e = t?.kind === 'group' ? snapshot[t.group?.childIds[0] ?? '']?.engine : t?.engine;
+    const e = t?.kind === 'group' ? (snapshot[t.group?.childIds[0] ?? '']?.engine ?? t.group?.source?.engine) : t?.engine;
     return e === 'aria2' ? 'aria2' : 'http';
   };
   const [startEngine] = useState(() => engineOf(first));
