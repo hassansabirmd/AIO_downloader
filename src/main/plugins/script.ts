@@ -19,7 +19,7 @@ export interface ScriptFileInfo {
 }
 
 export interface ScriptGroupInfo {
-  type: 'multipart' | 'playlist';
+  type: 'multipart' | 'playlist' | 'folder';
   /** 0-based position inside the group (0 for the group itself). */
   index: number;
   /** Number of members, 0 when unknown. */

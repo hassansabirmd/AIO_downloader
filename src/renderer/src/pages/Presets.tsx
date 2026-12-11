@@ -138,7 +138,7 @@ function PresetDialog(props: { preset: SitePreset; onClose: () => void }) {
   };
 
   return (
-    <Dialog open modalType="modal" onOpenChange={(_, d) => !d.open && props.onClose()}>
+    <Dialog open modalType="modal" onOpenChange={(_, d) => !d.open && d.type !== 'backdropClick' && props.onClose()}>
       <DialogSurface className="dlg-wide">
         <DialogBody>
           <DialogTitle>{p0.id ? 'Edit site preset' : 'New site preset'}</DialogTitle>

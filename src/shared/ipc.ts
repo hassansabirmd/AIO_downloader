@@ -28,6 +28,19 @@ import type {
   UpdateStatus,
 } from './types';
 
+import type { ListingPage, ListingProgress, ListingScanOptions, ListingSelection, ListingSummary } from './listing';
+
+/** Adds the chosen files of a scanned folder (see scanListing) to the downloads. */
+export interface FolderAdd {
+  name: string;
+  listingId: string;
+  selection: ListingSelection;
+  /** false = all files go into one folder. */
+  keepFolders: boolean;
+  /** base.subDir is the folder the listing is saved into; the files keep their folders below it. */
+  base: Omit<NewTaskSpec, 'url' | 'name'>;
+}
+
 export const IPC_CALL = 'aio:call';
 export const IPC_EVENT = 'aio:event';
 
@@ -38,6 +51,7 @@ export interface Api {
   addTasks(specs: NewTaskSpec[], opts: AddOptions): Task[];
   addMultipart(spec: MultipartSpec, opts: AddOptions): Task;
   addPlaylist(spec: PlaylistSpec, opts: AddOptions): Task;
+  addFolder(spec: FolderAdd, opts: AddOptions): Task;
   startTasks(ids: string[]): void;
   pauseTasks(ids: string[]): void;
   cancelTasks(ids: string[]): void;
@@ -61,6 +75,15 @@ export interface Api {
   probeMedia(url: string, request: Partial<RequestOptions>, flat: boolean): MediaProbe;
   previewMediaCommand(spec: NewTaskSpec): string;
   discoverParts(urls: string[], request: Partial<RequestOptions>): { url: string; ok: boolean; size: number; status: number }[];
+  /** Reads a folder page of a web server (and its sub-folders). The files stay in the main process; see queryListing. */
+  scanListing(url: string, request: Partial<RequestOptions>, options: ListingScanOptions): ListingSummary;
+  stopListingScan(): void;
+  /** Counts the files of a scan that a selection holds and returns the first `limit` of them. */
+  queryListing(id: string, selection: ListingSelection, limit: number): ListingPage;
+  /** Asks for a file and saves the selected files of a scan to it; returns the path and the number of files, or null. */
+  saveListing(id: string, selection: ListingSelection): { path: string; count: number } | null;
+  /** Asks for a list saved with saveListing (or a text file of links) and opens it like a scan. */
+  openListing(): ListingSummary | null;
   parseCurl(text: string): CurlParseResult;
   pickLinksFile(): { path: string; text: string } | null;
   pickCookiesFile(): { path: string; cookies: string; count: number } | null;
@@ -151,6 +174,7 @@ export type MenuAction =
   | 'add-links'
   | 'add-media'
   | 'add-multipart'
+  | 'add-folder'
   | 'import-links'
   | 'import-curl'
   | 'export-list'
@@ -191,6 +215,7 @@ export interface AppEvents {
   'update:status': UpdateStatus;
   'post-action:countdown': { action: string; secondsLeft: number } | null;
   'browser:state': BrowserState;
+  'listing:progress': ListingProgress;
   toast: { intent: 'info' | 'success' | 'warning' | 'error'; title: string; body: string };
   log: LogLine;
 }

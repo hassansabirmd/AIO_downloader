@@ -21,6 +21,7 @@ Other guides: [Plugins](plugins.md) · [Scripting](scripting.md) ·
 - [Downloading files](#downloading-files)
 - [Downloading media](#downloading-media)
 - [Multi-part sets](#multi-part-sets)
+- [Folder listings](#folder-listings)
 - [Start now or download later](#start-now-or-download-later)
 - [Changing a download after it was added](#changing-a-download-after-it-was-added)
 - [Progress and details](#progress-and-details)
@@ -64,11 +65,11 @@ Then set your **Download folder** in *Settings → General*.
   reached from here.
 - **Navigation** on the left: the download list with its filters (*All downloads*, *Active*,
   *Waiting*, *Completed*, *Failed*), the tools, Settings, Debug console and Help.
-- **Toolbar**: the **Add** menu (links, media, multi-part set, cURL command), then *Start*,
+- **Toolbar**: the **Add** menu (links, media, multi-part set, folder listing, cURL command), then *Start*,
   *Pause*, stop, retry and remove for the selected downloads, move up / down in the queue,
   *Start all*, *Pause all*, clear completed, a filter box and the details panel switch.
-- **Download list**: one row per download. Multi-part sets and playlists are shown as a
-  group that can be expanded.
+- **Download list**: one row per download. Multi-part sets, playlists and folder listings
+  are shown as a group that can be expanded.
 - **Details panel** below the list for the selected download. *Ctrl+D* hides it; drag its
   top edge to resize.
 - **Status bar**: overall progress of the current batch, total speed, time left, counts of
@@ -293,6 +294,80 @@ The set is one group in the list with its own overall progress. The joined file 
 through checksum, extraction, script and upload like any single download. The part files
 are deleted after a successful join unless *Keep the part files after joining* is ticked.
 
+## Folder listings
+
+Many servers show a folder as a plain page of links ("Index of /pub/…"). **Folder
+listing** (*Ctrl+Shift+D*) downloads everything in such a folder, with its sub-folders.
+
+1. Paste the link of the folder and press **Scan**. The app reads the page and, with
+   *Include sub-folders* on, the folders below it down to the level you set. Only folders
+   below the one you gave are entered; the parent folder and links to other places are
+   ignored. **Stop** ends a long scan; the files found until then stay listed.
+2. The files are listed with their folder and, where the page shows it, their size (the
+   server rounds it, so the total is approximate). Narrow the list with the two filters or
+   untick single files:
+   - *Only files matching*: `*.zip, *.iso` keeps those types only.
+   - *Skip files matching*: `*.txt, thumbs/*` leaves out text files and everything in the
+     folder `thumbs`.
+   - `.zip` means `*.zip`, a plain word means "contains that word". A pattern is compared
+     with the file name and with its path below the scanned folder.
+3. *Save into a folder named* is the folder created below the destination; it starts as the
+   name of the scanned folder. With *Keep the sub-folders of the listing* the files are
+   saved in the same folders as on the server, otherwise all in that one folder.
+4. **Start now** or **Download later**.
+
+If the folder needs a login, a cookie or a header, set that on the *Request* tab before
+scanning: the same request settings are used for reading the pages and for every file.
+Connections, speed limit, engine and unpacking of archives are on *Download options*.
+
+The folder is one group in the list. Every file in it is an ordinary download with its own
+progress, retry and checksum log, and goes through script and upload on its own. Each file
+is saved in the folder it has on the server, below the folder you named.
+
+### Saving the list instead of downloading
+
+**Save list…** writes the selected files to a file and downloads nothing. The file type
+decides the form:
+
+| Type | Content | Use |
+|---|---|---|
+| `.jsonl` | Folder, name, size and link of every file | **Open saved list…** reads it again later, with the folders intact |
+| `.csv` | The same as a table | For a spreadsheet |
+| `.txt` | The links, one per line | For other tools; opened here, the files lose their folders |
+
+**Open saved list…** in the same dialog loads such a list in place of a scan: filter it,
+untick files and start the download as usual. Links in a saved list can expire, like any
+link; scan again if they do.
+
+### Very large folders
+
+A server can list hundreds of thousands of files. The scan and the list in the dialog are
+kept on disk, so the size does not matter: the dialog shows counts and the first 400 files,
+and the filters work on all of them (counting a million files takes a few seconds).
+
+A folder with more than 500 files is worked through **a few hundred files at a time**:
+
+- The group row shows the whole folder (`12,345/1,000,000 done`). Expanded, it shows the
+  files that are waiting or running right now.
+- A finished file leaves the list; its result stays where it was saved. Failed files stay
+  in the list so that they can be retried or edited.
+- *Pause* and *Start* on the group row stop and continue the whole folder. Closing the app
+  keeps the position; the folder continues from there.
+- If 1,000 files have failed, the folder stops taking new files and says so: something is
+  wrong with all of them (an expired login, a missing header). Correct it with *Edit
+  options* on the group and retry.
+- *Edit options* on the group applies to the files in the list and to all that follow.
+
+Folders with up to 500 files stay in the list whole, finished files included.
+
+It works with the folder pages of Apache, nginx, IIS, lighttpd, Caddy, Python's
+`http.server` and similar: any page whose links lead to the files and folders directly
+below it. It does not work with file hosters that build their lists with scripts in the
+browser, and not with FTP. A scan reads the whole folder however large it is. To cap it, set *Most folders one scan
+reads* and *Most files one scan lists* under *Settings → Network → Folder listings*
+(`0` = no limit, the default); a scan that reaches a limit says that its list is
+incomplete.
+
 ## Start now or download later
 
 Every add dialog ends with two buttons:
@@ -357,8 +432,9 @@ downloads leaves each one's link, name, Referer and everything else alone.
 
 **Groups.** Editing a multi-part set applies the request, connections and speed limit to
 all its parts, and the checksum, unpacking and destination to the joined file. To replace
-the link of a single part, expand the set and edit that part. Editing a playlist applies
-to all entries that are not finished yet.
+the link of a single part, expand the set and edit that part. Editing a playlist or a
+folder listing applies to all entries that are not finished yet; a folder that is given
+another destination keeps its sub-folders.
 
 A finished download cannot be edited; add its link again instead.
 

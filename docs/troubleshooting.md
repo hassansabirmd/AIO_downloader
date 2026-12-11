@@ -41,9 +41,9 @@ Install it with apt, not with `dpkg -i`, so the libraries it needs are installed
 `sudo apt install ./aio-downloader_<version>_amd64.deb` (the `./` is needed).
 
 **"Download update" fails in version 0.1.0 or 0.2.0.**
-Those versions could find an update but not download it. Install 0.3.0 or later once from
-the release page (*Open release page* in the same dialog); from then on updates install
-from inside the app.
+Those versions could find an update but not download it. Install the current version once
+from the release page (*Open release page* in the same dialog); from 0.2.1 on, updates
+install from inside the app.
 
 **A second start only brings the first window to the front.**
 That is intended: one instance owns the download list.

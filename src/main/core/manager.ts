@@ -12,6 +12,7 @@ import {
 } from '@shared/defaults';
 import type {
   AddOptions,
+  FolderSpec,
   EditOptions,
   EngineId,
   GlobalStats,
@@ -31,6 +32,7 @@ import type {
   TaskStatus,
 } from '@shared/types';
 import { needsAria2 } from '@shared/links';
+import { decodeListLine, encodeListLine, type ListingFile } from '@shared/listing';
 import { deepMerge, fileNameFromUrl, quoteArgs, redactHeaders, sanitizeFileName, sanitizeRelDir, splitExt, uid } from '@shared/util';
 import { describeError, encodeBody } from '../engines/http/client';
 import {
@@ -82,7 +84,50 @@ interface DetailState {
   commandLines: string[];
 }
 
-const ARCHIVE_RE = /\.(zip|7z|rar|tar|tgz|tbz2|txz|gz|bz2|xz|001|z01)$/i;
+/** Files of a large folder that are in the download list at the same time. */
+export const FOLDER_WINDOW = 200;
+/** Folders up to this size are shown whole and keep their finished files in the list. */
+export const FOLDER_KEEP_ALL = 500;
+/** So many failed files stop a large folder: something is wrong with all of them. */
+export const FOLDER_MAX_STUCK = 1000;
+
+/** Reads up to `max` files from a list file, starting at a byte position. `end` = the list has no more. */
+export function readListEntries(file: string, offset: number, max: number): { files: ListingFile[]; next: number; end: boolean } {
+  const files: ListingFile[] = [];
+  let next = offset;
+  if (max <= 0) return { files, next, end: false };
+  const fd = fs.openSync(file, 'r');
+  try {
+    const size = fs.fstatSync(fd).size;
+    let carry = Buffer.alloc(0);
+    let pos = offset;
+    const chunk = Buffer.allocUnsafe(256 * 1024);
+    while (files.length < max && pos < size) {
+      const n = fs.readSync(fd, chunk, 0, chunk.length, pos);
+      if (n <= 0) break;
+      pos += n;
+      const buf = carry.length ? Buffer.concat([carry, chunk.subarray(0, n)]) : chunk.subarray(0, n);
+      let start = 0;
+      while (files.length < max) {
+        const nl = buf.indexOf(10, start);
+        // The last line may lack its line end.
+        const stop = nl === -1 ? (pos >= size ? buf.length : -1) : nl;
+        if (stop === -1 || start >= buf.length) break;
+        const f = decodeListLine(buf.toString('utf8', start, stop).trim());
+        if (f) files.push(f);
+        next += stop - start + (nl === -1 ? 0 : 1);
+        start = stop + 1;
+      }
+      carry = Buffer.from(buf.subarray(Math.min(start, buf.length)));
+      if (files.length >= max) break;
+    }
+    return { files, next, end: next >= size };
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+const ARCHIVE_RE =/\.(zip|7z|rar|tar|tgz|tbz2|txz|gz|bz2|xz|001|z01)$/i;
 const TRACE_LIMIT = 400;
 
 export function pickEngine(kind: 'file' | 'media', url: string, requested: EngineId | 'auto' | undefined, fallback: 'http' | 'aria2'): EngineId {
@@ -106,6 +151,16 @@ export class DownloadManager extends EventEmitter {
   private readonly probeQueue: string[] = [];
   /** Tasks whose options are being changed right now; they must not be started meanwhile. */
   private readonly editing = new Set<string>();
+  /** Folder groups that are being supplied with files right now / must not be (they are being removed). */
+  private readonly feeding = new Set<string>();
+  private readonly frozen = new Set<string>();
+  /** Finished files of large folders that left the list while their batch was still running. */
+  private droppedDone = 0;
+  private readonly hiddenAt = new Map<string, number>();
+  /** Final paths that a download is being saved to right now (lower case), and the queue for choosing one. */
+  private readonly claimed = new Set<string>();
+  private destTurn: Promise<void> = Promise.resolve();
+  private readonly foldersDir: string;
   private probing = 0;
   private gateOpen = true;
   private orderSeq = 1;
@@ -118,6 +173,7 @@ export class DownloadManager extends EventEmitter {
   constructor(private readonly deps: ManagerDeps) {
     super();
     this.tasksDir = path.join(deps.services.dataDir, 'tasks');
+    this.foldersDir = path.join(deps.services.dataDir, 'folders');
     this.log = deps.services.logger.scope('manager');
     fs.mkdirSync(this.tasksDir, { recursive: true });
     this.load();
@@ -159,6 +215,25 @@ export class DownloadManager extends EventEmitter {
       }
     }
     for (const t of this.tasks.values()) if (t.status === 'queued') this.batch.add(t.id);
+    for (const g of this.tasks.values()) {
+      const src = g.group?.source;
+      if (!g.group || !src) continue;
+      g.group.childIds = g.group.childIds.filter((id) => this.tasks.has(id));
+      // Files that were written after the group's position was: they are in the list already.
+      let ahead = 0;
+      for (const t of this.tasks.values()) if (t.parentId === g.id && t.partIndex >= src.index) ahead = Math.max(ahead, t.partIndex - src.index + 1);
+      if (ahead > 0) {
+        try {
+          const skipped = readListEntries(this.listFile(g), src.offset, ahead);
+          src.offset = skipped.next;
+          src.index += skipped.files.length;
+          for (const t of this.tasks.values()) if (t.parentId === g.id && !g.group.childIds.includes(t.id)) g.group.childIds.push(t.id);
+        } catch (err) {
+          this.log.warn(`folder "${g.name}": ${describeError(err)}`);
+        }
+      }
+      if (!resume) src.active = false;
+    }
     this.log.info(`loaded ${this.tasks.size} task(s)`);
     if (resume) setImmediate(() => this.pump());
   }
@@ -407,6 +482,155 @@ export class DownloadManager extends EventEmitter {
     this.touch(group);
     this.pump();
     return group;
+  }
+
+  /**
+   * Adds the files of a folder listing as one group. Every file is a download of its own and
+   * keeps its folder. The files stay in a list file and enter the download list a window at a
+   * time (see feedFolder), so the size of the folder does not matter.
+   */
+  addFolder(spec: FolderSpec, opts: AddOptions): Task {
+    let list = spec.list;
+    const given = (spec.files ?? []).filter((f) => f.url && f.url.trim());
+    if (!list && !given.length) throw new Error('No files selected');
+    if (list && list.count < 1) throw new Error('No files selected');
+    const name = spec.name.trim() || 'Folder';
+    const group = this.buildTask({ ...spec.base, kind: 'file', url: spec.url.trim() || given[0]?.url || '', name }, { kind: 'group', engine: 'none' });
+    fs.mkdirSync(this.foldersDir, { recursive: true });
+    const dest = this.listFile(group);
+    if (list) {
+      try {
+        fs.renameSync(list.path, dest);
+      } catch {
+        fs.copyFileSync(list.path, dest);
+        fs.rmSync(list.path, { force: true });
+      }
+    } else {
+      const sizes = given.map((f) => (typeof f.size === 'number' ? f.size : -1));
+      fs.writeFileSync(dest, given.map((f, i) => `${encodeListLine({ url: f.url.trim(), dir: f.dir, name: f.name, size: sizes[i] })}\n`).join(''));
+      list = { path: dest, count: given.length, bytes: sizes.reduce((n, s) => n + Math.max(0, s), 0), sized: sizes.every((s) => s >= 0) };
+    }
+    group.group = {
+      type: 'folder',
+      childIds: [],
+      join: { mode: 'none', outputName: '', keepParts: true },
+      source: { total: list.count, totalBytes: list.bytes, sized: list.sized, index: 0, offset: 0, done: 0, doneBytes: 0, active: opts.start, engine: spec.base.engine ?? 'auto' },
+    };
+    group.stages = [];
+    this.tasks.set(group.id, group);
+    this.syncGroup(group);
+    this.touch(group);
+    this.log.info(`added folder "${name}" with ${list.count} file(s), start=${opts.start}`);
+    this.pump();
+    return group;
+  }
+
+  private listFile(group: Task): string {
+    return path.join(this.foldersDir, `${group.id}.jsonl`);
+  }
+
+  /** Takes a finished file of a large folder out of the list again; its result stays on disk. */
+  private forget(task: Task): void {
+    const id = task.id;
+    this.tasks.delete(id);
+    if (this.batch.delete(id)) this.droppedDone++;
+    this.dirty.delete(id);
+    this.details.delete(id);
+    const w = this.writers.get(id);
+    this.writers.delete(id);
+    const json = path.join(this.tasksDir, `${id}.json`);
+    void (w ? w.flush() : Promise.resolve()).catch(() => {}).then(() => fs.promises.rm(json, { force: true }).catch(() => {}));
+    const dir = this.workDir(task);
+    void fs.promises
+      .rm(dir, { recursive: true, force: true })
+      .catch(() => {})
+      .then(() => removeDirIfEmpty(path.dirname(dir)))
+      .catch(() => {});
+    this.deps.services.logger.forgetTask(id, true);
+  }
+
+  /**
+   * Keeps a folder group supplied with files: finished files of a large folder leave the
+   * download list, and as many new ones enter it from the list file as the window allows.
+   */
+  private feedFolder(group: Task): void {
+    const info = group.group;
+    const src = info?.source;
+    if (!info || !src || this.disposed || this.feeding.has(group.id) || this.editing.has(group.id) || this.frozen.has(group.id)) return;
+    this.feeding.add(group.id);
+    try {
+      const big = src.total > FOLDER_KEEP_ALL;
+      let open = 0;
+      let stuck = 0;
+      const keep: string[] = [];
+      const dropped: string[] = [];
+      for (const id of info.childIds) {
+        const k = this.tasks.get(id);
+        if (!k) continue;
+        if (big && k.status === 'completed' && !this.runtimes.has(id)) {
+          src.done++;
+          src.doneBytes += Math.max(0, k.progress.total > 0 ? k.progress.total : k.progress.downloaded);
+          this.forget(k);
+          dropped.push(id);
+          continue;
+        }
+        keep.push(id);
+        if (k.status === 'failed' || k.status === 'canceled') stuck++;
+        else if (k.status !== 'completed') open++;
+      }
+      info.childIds = keep;
+      if (dropped.length) this.emit('removed', dropped);
+      if (src.index >= src.total) return;
+
+      if (stuck >= FOLDER_MAX_STUCK) {
+        if (src.active) {
+          src.active = false;
+          group.error = `${stuck} files of this folder failed, so the rest was not started. Correct the cause (Edit options), then retry.`;
+          this.log.warn(`folder "${group.name}": ${stuck} failed files, feeding stopped`);
+        }
+        return;
+      }
+      const window = big ? FOLDER_WINDOW : src.total;
+      const first = src.index === 0 && keep.length === 0;
+      // Top up in batches instead of after every single file.
+      if (!(first || (src.active && open <= window / 2))) return;
+      const { files, next, end } = readListEntries(this.listFile(group), src.offset, window - open);
+      for (const f of files) {
+        const fileName = sanitizeFileName(f.name, '');
+        const child = this.buildTask(
+          {
+            kind: 'file',
+            url: f.url,
+            name: fileName || undefined,
+            engine: src.engine,
+            request: structuredClone(group.request),
+            // One file of many: a name or checksum typed for "the download" cannot be meant for each of them.
+            file: { ...structuredClone(group.file), fileName, checksum: { algo: 'auto', value: '' } },
+            post: structuredClone(group.post),
+            saveDir: group.saveDir,
+            subDir: [group.subDir, f.dir].filter(Boolean).join('/'),
+            // The group already carries what its preset filled in.
+            preset: '',
+          },
+          { parentId: group.id, partIndex: src.index },
+        );
+        if (f.size >= 0) child.progress.total = f.size;
+        src.index++;
+        info.childIds.push(child.id);
+        this.register(child, src.active);
+        // On disk before the group's position is: after a crash a file may be listed twice, but none is lost.
+        this.writers.get(child.id)?.flushSync();
+      }
+      src.offset = next;
+      if (end && src.index < src.total) src.total = src.index;
+      if (files.length && src.active) setImmediate(() => this.pump());
+    } catch (err) {
+      src.active = false;
+      group.error = `The file list of this folder could not be read: ${describeError(err)}`;
+      this.log.error(`folder "${group.name}": ${group.error}`);
+    } finally {
+      this.feeding.delete(group.id);
+    }
   }
 
   // ------------------------------------------------------------------ stage planning
@@ -691,14 +915,21 @@ export class DownloadManager extends EventEmitter {
     if (!this.disposed) {
       this.pump();
       this.checkQueueDone();
+    } else {
+      // The app is closing: what this download reached in its last moment must not be lost,
+      // or a file that just finished would be fetched again on the next start.
+      this.writers.get(task.id)?.flushSync();
+      if (task.parentId) this.writers.get(task.parentId)?.flushSync();
     }
   }
 
   private checkQueueDone(): void {
     if (this.runtimes.size) return;
     for (const t of this.tasks.values()) if (t.status === 'queued' && t.kind !== 'group') return;
-    if (!this.batch.size) return;
-    let completed = 0;
+    if (!this.batch.size && !this.droppedDone) return;
+    // A large folder that is still being worked through is not finished between two windows.
+    for (const t of this.tasks.values()) if (t.group?.source?.active && t.group.source.index < t.group.source.total) return;
+    let completed = this.droppedDone;
     let failed = 0;
     for (const id of this.batch) {
       const t = this.tasks.get(id);
@@ -708,6 +939,7 @@ export class DownloadManager extends EventEmitter {
       else if (t.status === 'paused') return; // user paused: the batch is not finished
     }
     this.batch.clear();
+    this.droppedDone = 0;
     if (completed + failed > 0) {
       this.log.info(`queue finished: ${completed} completed, ${failed} failed`);
       this.emit('queue-done', { completed, failed });
@@ -988,19 +1220,20 @@ export class DownloadManager extends EventEmitter {
       }
       if (saved && mode === 'both') before += Math.max(1, out.size);
       if (!saved) {
-        let dest = path.join(destRoot, sanitizeRelDir(out.dir), sanitizeFileName(out.name));
-        let keepExisting = false;
-        if (await exists(dest)) {
-          if (g.conflict === 'rename') dest = await uniquePath(dest);
-          else if (g.conflict === 'overwrite') await fs.promises.rm(dest, { force: true });
-          else keepExisting = true;
-        }
-        if (keepExisting) {
-          run.log.warn(`${dest} already exists: keeping the existing file (conflict policy "skip")`);
-          await fs.promises.rm(out.path, { force: true });
-        } else {
-          await moveFile(out.path, dest, step(out, 'Saving'), run.signal);
-          run.log.info(`saved to ${dest}`);
+        const wanted = path.join(destRoot, sanitizeRelDir(out.dir), sanitizeFileName(out.name));
+        // One download at a time decides on its final name: two that finish together with the
+        // same name would otherwise both find it free and one would replace the other.
+        const { dest, keepExisting } = await this.claimDest(wanted, g.conflict);
+        try {
+          if (keepExisting) {
+            run.log.warn(`${dest} already exists: keeping the existing file (conflict policy "skip")`);
+            await fs.promises.rm(out.path, { force: true });
+          } else {
+            await moveFile(out.path, dest, step(out, 'Saving'), run.signal);
+            run.log.info(`saved to ${dest}`);
+          }
+        } finally {
+          this.claimed.delete(dest.toLowerCase());
         }
         out.path = dest;
         out.savedTo = dest;
@@ -1021,8 +1254,41 @@ export class DownloadManager extends EventEmitter {
     }
   }
 
+  /** Picks the path a result file is saved to under the conflict policy and reserves it until the file is there. */
+  private async claimDest(wanted: string, policy: string): Promise<{ dest: string; keepExisting: boolean }> {
+    const turn = this.destTurn;
+    let release!: () => void;
+    this.destTurn = new Promise<void>((r) => (release = r));
+    await turn;
+    try {
+      const taken = async (p: string) => this.claimed.has(p.toLowerCase()) || (await exists(p));
+      let dest = wanted;
+      let keepExisting = false;
+      if (await taken(dest)) {
+        if (policy === 'rename') {
+          const dir = path.dirname(wanted);
+          const [stem, ext] = splitExt(path.basename(wanted));
+          dest = await uniquePath(wanted);
+          for (let i = 1; this.claimed.has(dest.toLowerCase()) && i < 100_000; i++) {
+            const candidate = path.join(dir, `${stem} (${i})${ext}`);
+            if (!(await taken(candidate))) dest = candidate;
+          }
+        } else if (policy === 'overwrite') await fs.promises.rm(dest, { force: true });
+        else keepExisting = true;
+      }
+      this.claimed.add(dest.toLowerCase());
+      return { dest, keepExisting };
+    } finally {
+      release();
+    }
+  }
+
   private hideTempRoot(dir: string): void {
     if (process.platform !== 'win32' || !path.basename(dir).startsWith('.')) return;
+    // Not once per download: a folder with a million files would start a million processes.
+    const last = this.hiddenAt.get(dir) || 0;
+    if (Date.now() - last < 10_000) return;
+    this.hiddenAt.set(dir, Date.now());
     execFile('attrib', ['+h', dir], { windowsHide: true }, () => {});
   }
 
@@ -1035,6 +1301,8 @@ export class DownloadManager extends EventEmitter {
   /** Derives a group's status and progress from its children and starts the join pipeline when they are done. */
   private syncGroup(group: Task, save = true): void {
     if (!group.group) return;
+    const src = group.group.source;
+    if (src) this.feedFolder(group);
     const kids = this.children(group);
     const p = emptyProgress();
     p.total = 0;
@@ -1056,9 +1324,19 @@ export class DownloadManager extends EventEmitter {
       p.fraction = p.total > 0 ? Math.min(1, p.downloaded / p.total) : kids.length ? (counts.completed || 0) / kids.length : 0;
       p.eta = p.total > 0 && p.speed > 0 ? (p.total - p.downloaded) / p.speed : -1;
       p.message = `${counts.completed || 0}/${kids.length} done`;
+      const left = src ? src.total - src.index : 0;
+      if (src && src.total > FOLDER_KEEP_ALL) {
+        // Most files of a large folder are not in the list: count them from the folder's own books.
+        const doneFiles = src.done + (counts.completed || 0);
+        p.downloaded += src.doneBytes;
+        p.total = src.sized ? Math.max(src.totalBytes, p.downloaded) : -1;
+        p.fraction = src.total > 0 ? Math.min(1, doneFiles / src.total) : 0;
+        p.eta = p.total > 0 && p.speed > 0 ? (p.total - p.downloaded) / p.speed : -1;
+        p.message = `${doneFiles}/${src.total} done${counts.failed ? `, ${counts.failed} failed` : ''}`;
+      }
       group.progress = p;
 
-      const allDone = kids.length > 0 && (counts.completed || 0) === kids.length;
+      const allDone = left === 0 && (kids.length > 0 || (!!src && src.done > 0)) && (counts.completed || 0) === kids.length;
       const hasOwnWork = group.group.type === 'multipart';
       let status: TaskStatus;
       if (counts.running) status = 'running';
@@ -1067,6 +1345,8 @@ export class DownloadManager extends EventEmitter {
       else if (counts.failed) status = 'failed';
       else if (counts.paused) status = 'paused';
       else if (counts.canceled && !counts.held) status = 'canceled';
+      // Files are left in the list file, but the folder is not being worked through.
+      else if (left > 0 && !counts.held) status = group.status === 'canceled' ? 'canceled' : group.error ? 'failed' : 'paused';
       else status = 'held';
 
       const startable = group.status !== 'completed' && group.status !== 'failed' && group.status !== 'paused' && group.status !== 'canceled';
@@ -1077,8 +1357,13 @@ export class DownloadManager extends EventEmitter {
       }
       if (status !== group.status) {
         group.status = status;
-        if (status === 'failed') group.error = kids.find((k) => k.status === 'failed')?.error || 'A part failed';
+        if (status === 'failed') group.error = (src && group.error) || kids.find((k) => k.status === 'failed')?.error || 'A part failed';
         if (status === 'completed' && !group.finishedAt) group.finishedAt = Date.now();
+        if (status === 'completed' && src) {
+          group.error = '';
+          // The files of a folder are not announced one by one; the folder is.
+          this.emit('task-finished', group);
+        }
         if (status === 'running' && !group.startedAt) group.startedAt = Date.now();
       }
     }
@@ -1176,6 +1461,13 @@ export class DownloadManager extends EventEmitter {
 
   start(ids: string[]): void {
     for (const t of this.expand(ids)) {
+      // Starting a folder, or any file of it, sets the whole folder going.
+      const fed = t.group?.source ? t : t.parentId ? this.tasks.get(t.parentId) : undefined;
+      if (fed?.group?.source && !fed.group.source.active) {
+        fed.group.source.active = true;
+        fed.error = '';
+        this.touch(fed);
+      }
       if (t.kind === 'group') {
         if (t.group?.type === 'multipart' && (t.status === 'failed' || t.status === 'paused' || t.status === 'canceled')) {
           const kids = this.children(t);
@@ -1204,7 +1496,16 @@ export class DownloadManager extends EventEmitter {
     this.pump();
   }
 
+  /** A folder that is paused or stopped as a whole takes no further files from its list. */
+  private haltFolders(ids: string[]): void {
+    for (const id of ids) {
+      const src = this.tasks.get(id)?.group?.source;
+      if (src) src.active = false;
+    }
+  }
+
   pause(ids: string[]): void {
+    this.haltFolders(ids);
     for (const t of this.expand(ids)) {
       const rt = this.runtimes.get(t.id);
       if (rt) {
@@ -1219,6 +1520,7 @@ export class DownloadManager extends EventEmitter {
   }
 
   cancel(ids: string[]): void {
+    this.haltFolders(ids);
     for (const t of this.expand(ids)) {
       const rt = this.runtimes.get(t.id);
       if (rt) {
@@ -1315,12 +1617,15 @@ export class DownloadManager extends EventEmitter {
   private async editGroup(group: Task, edit: TaskEdit, restart: boolean): Promise<void> {
     const info = group.group!;
     const multipart = info.type === 'multipart';
+    const folder = info.type === 'folder';
+    const oldBase = group.subDir;
     const forKids: TaskEdit = { request: edit.request, engine: edit.engine };
     if (edit.file) {
       // Parts are only downloaded: the name, the checksum and unpacking belong to the joined file.
       forKids.file = {};
       if (edit.file.speedLimit !== undefined) forKids.file.speedLimit = edit.file.speedLimit;
-      if (multipart && edit.file.splits !== undefined) forKids.file.splits = edit.file.splits;
+      if ((multipart || folder) && edit.file.splits !== undefined) forKids.file.splits = edit.file.splits;
+      if (folder && edit.file.extract !== undefined) forKids.file.extract = edit.file.extract;
     }
     if (!multipart) {
       if (edit.media) {
@@ -1331,8 +1636,25 @@ export class DownloadManager extends EventEmitter {
       forKids.saveDir = edit.saveDir;
       forKids.subDir = edit.subDir;
     }
+    const src = info.source;
+    if (src) {
+      if (edit.engine) src.engine = edit.engine;
+      if (restart) {
+        // Starting over: every file of the folder is taken from the list again.
+        await this.remove([...info.childIds], false);
+        Object.assign(src, { index: 0, offset: 0, done: 0, doneBytes: 0 });
+        group.error = '';
+      }
+    }
     for (const kid of this.children(group)) {
-      if (restart || kid.status !== 'completed') await this.applyEdit(kid, forKids, restart, false);
+      if (!restart && kid.status === 'completed') continue;
+      let own = forKids;
+      if (folder && edit.subDir !== undefined) {
+        // The files of a folder keep their place below the folder when it is saved somewhere else.
+        const inside = kid.subDir === oldBase ? '' : kid.subDir.startsWith(`${oldBase}/`) ? kid.subDir.slice(oldBase.length + 1) : oldBase ? '' : kid.subDir;
+        own = { ...forKids, subDir: [sanitizeRelDir(edit.subDir), inside].filter(Boolean).join('/') };
+      }
+      await this.applyEdit(kid, own, restart, false);
     }
 
     const name = edit.name?.trim();
@@ -1508,6 +1830,8 @@ export class DownloadManager extends EventEmitter {
   async remove(ids: string[], deleteFiles: boolean): Promise<void> {
     const targets = this.expand(ids);
     const removed: string[] = [];
+    // A folder that is being removed must not pull in new files while its running ones stop.
+    for (const t of targets) if (t.group?.source) this.frozen.add(t.id);
     await Promise.all(
       targets.map(async (t) => {
         const rt = this.runtimes.get(t.id);
@@ -1532,6 +1856,10 @@ export class DownloadManager extends EventEmitter {
       await removeDirIfEmpty(path.dirname(dir));
       if (deleteFiles) for (const o of t.outputs) if (o.savedTo) await fs.promises.rm(o.savedTo, { force: true }).catch(() => {});
       this.deps.services.logger.forgetTask(t.id, true);
+      if (t.group?.source) {
+        await fs.promises.rm(this.listFile(t), { force: true }).catch(() => {});
+        this.frozen.delete(t.id);
+      }
       removed.push(t.id);
       if (t.parentId) {
         const parent = this.tasks.get(t.parentId);

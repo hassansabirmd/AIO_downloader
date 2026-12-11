@@ -216,7 +216,7 @@ The same document for both kinds of script and both hooks.
 | `task.name` | Current display name. Before the download this is a guess from the link or the server; afterwards it is the real name. |
 | `task.addedAt` | When the download was added, in milliseconds since 1970-01-01 UTC. |
 | `task.meta` | Metadata collected so far, including what `beforeDownload` returned. |
-| `task.group` | `null`, or `{ "type": "multipart" \| "playlist", "index", "count", "name" }` for a member of a multi-part set or a playlist. `index` is the 0-based position, `count` is `0` when unknown. |
+| `task.group` | `null`, or `{ "type": "multipart" \| "playlist" \| "folder", "index", "count", "name" }` for a member of a multi-part set, a playlist or a folder listing. `index` is the 0-based position, `count` is `0` when unknown. |
 | `task.media` | `null` for file downloads, `{ "title": "…" }` for media. |
 | `task.request` | Method, referer and effective User-Agent of the download. Cookies and other headers are not passed on. |
 | `files` | The finished files (empty for `beforeDownload`). `path` is absolute. `name` and `dir` say how the file will be stored: `dir` is a relative folder below the destination, with `/` as separator and `""` for none. `size` is in bytes. `hashes` holds what has been computed so far (`md5`, `sha1`, `sha256`, `sha512`). |

@@ -15,7 +15,7 @@ function ProfileDialog(props: { profile: Partial<BrowserProfile> | null; onClose
     if (saved) props.onClose();
   };
   return (
-    <Dialog open modalType="modal" onOpenChange={(_, d) => !d.open && props.onClose()}>
+    <Dialog open modalType="modal" onOpenChange={(_, d) => !d.open && d.type !== 'backdropClick' && props.onClose()}>
       <DialogSurface className="dlg-mid">
         <DialogBody>
           <DialogTitle>{props.profile?.id ? 'Edit browser profile' : 'New browser profile'}</DialogTitle>

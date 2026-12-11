@@ -35,6 +35,8 @@ your own script, uploaded to cloud storage and recorded in a spreadsheet.
 - **Multi-part sets** (`.001`, `.zip.1`, `.part1.rar`, `.z01`, `.aa` …): pick a naming
   pattern from a list or write a template / regular expression, find the last part
   automatically, join or extract when all parts are there
+- **Folder listings** ("Index of /…" pages): scan a folder of a web server with its
+  sub-folders, filter the files by pattern and download them with the folder structure
 - Optional aria2 engine for torrents, magnet links, FTP / SFTP and Metalink
 
 **Queue and progress**

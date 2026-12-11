@@ -144,7 +144,7 @@ export function MultipartDialog() {
   const preview = plan.urls.length > 9 ? [...plan.urls.slice(0, 5), `… ${plan.urls.length - 7} more …`, ...plan.urls.slice(-2)] : plan.urls;
 
   return (
-    <Dialog open modalType="modal" onOpenChange={(_, d) => !d.open && close()}>
+    <Dialog open modalType="modal" onOpenChange={(_, d) => !d.open && d.type !== 'backdropClick' && close()}>
       <DialogSurface className="dlg-wide">
         <DialogBody>
           <DialogTitle>Add a multi-part set</DialogTitle>

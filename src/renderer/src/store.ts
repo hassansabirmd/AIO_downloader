@@ -20,6 +20,7 @@ export type DialogState =
   | { type: 'add-links'; prefill?: CurlParseResult; text?: string }
   | { type: 'add-media'; text?: string }
   | { type: 'add-multipart' }
+  | { type: 'add-folder'; url?: string }
   | { type: 'curl' }
   | { type: 'about' }
   | { type: 'update' }

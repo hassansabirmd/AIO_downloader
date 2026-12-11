@@ -166,7 +166,7 @@ encrypted output each get their own row). Columns:
 | Script | Name of the user script that was applied |
 | Encryption, Key, IV / nonce, Auth tag, Salt, Password | Values a script returned as metadata |
 | Other meta (JSON) | Any other metadata of the download |
-| Group | Multi-part set or playlist the download belongs to |
+| Group | Multi-part set, playlist or folder listing the download belongs to |
 | Error | Error message of a failed download |
 
 Options:

@@ -153,7 +153,7 @@ function RemoteDialog(props: { onClose: (created: boolean) => void }) {
   };
 
   return (
-    <Dialog open modalType="modal" onOpenChange={(_, d) => !d.open && !busy && props.onClose(false)}>
+    <Dialog open modalType="modal" onOpenChange={(_, d) => !d.open && d.type !== 'backdropClick' && !busy && props.onClose(false)}>
       <DialogSurface className="dlg-mid">
         <DialogBody>
           <DialogTitle>Add a cloud remote</DialogTitle>
@@ -366,7 +366,7 @@ function ScriptDialog(props: { def: ScriptDef; onClose: () => void; onSave: (def
   const [def, setDef] = useState<ScriptDef>(props.def);
   const set = (patch: Partial<ScriptDef>) => setDef({ ...def, ...patch });
   return (
-    <Dialog open modalType="modal" onOpenChange={(_, d) => !d.open && props.onClose()}>
+    <Dialog open modalType="modal" onOpenChange={(_, d) => !d.open && d.type !== 'backdropClick' && props.onClose()}>
       <DialogSurface className="dlg-mid">
         <DialogBody>
           <DialogTitle>{props.def.name ? 'Edit script' : 'Add script'}</DialogTitle>

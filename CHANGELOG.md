@@ -2,16 +2,16 @@
 
 The section of a version is used as the text of its GitHub release.
 
-## 0.3.0
+## 0.5.0
 
 ### New
 
 - **Linux version, built for Ubuntu** (22.04 and later, 64-bit), in two forms:
-  - `aio-downloader_0.3.0_amd64.deb`: install with
-    `sudo apt install ./aio-downloader_0.3.0_amd64.deb`. Adds *AIO Downloader* to the
+  - `aio-downloader_0.5.0_amd64.deb`: install with
+    `sudo apt install ./aio-downloader_0.5.0_amd64.deb`. Adds *AIO Downloader* to the
     applications menu and the `aio-downloader` command, installs aria2 with it, and keeps
     Chromium's sandbox on Ubuntu 24.04 through an AppArmor profile.
-  - `AIO-Downloader-0.3.0-x86_64.AppImage`: runs without installing (make it executable,
+  - `AIO-Downloader-0.5.0-x86_64.AppImage`: runs without installing (make it executable,
     then start it). Needs no libfuse2.
 
   Both update themselves from *Help → Check for Updates*: the package asks for your
@@ -21,11 +21,84 @@ The section of a version is used as the text of its GitHub release.
   one, so RAR archives can be extracted (`sudo apt install 7zip 7zip-rar`), and tells which
   package provides a missing tool.
 
+## 0.4.1
+
 ### Fixed
 
-- *Download update* in the update dialog failed: the app found new versions but could not
-  download them. Updating from 0.1.0 or 0.2.0 therefore needs one manual download from the
-  release page; later updates install from inside the app.
+- A click outside a dialog no longer closes it. An accidental click next to the folder
+  listing dialog threw away a running or finished scan, and the other add and edit dialogs
+  lost what was typed. Dialogs close with *Cancel*, the buttons that finish them, or *Esc*.
+- While a folder scan is running, *Esc* does not close the dialog either; press **Stop**
+  first.
+
+## 0.4.0
+
+### New
+
+- **Save a scanned folder list without downloading.** *Save list…* in the folder listing
+  dialog writes the selected files to a file: `.jsonl` (can be opened again), `.csv` (a
+  table with folder, name, size and link) or `.txt` (links only).
+- **Open saved list…** loads such a list in place of a scan, to filter it and download from
+  it later.
+- The scan shows how many files and folders it has found while it runs.
+
+### Fixed
+
+- **Very large folders no longer exhaust the memory.** Adding a folder with about a million
+  files made the app crash. A scan is now kept on disk instead of in memory, and a folder
+  with more than 500 files enters the download list a few hundred files at a time:
+  finished files leave the list (their results stay on disk), failed ones stay for a retry,
+  and the group row counts the whole folder. The position survives closing the app.
+- A folder stops taking new files when 1,000 of them have failed, instead of failing
+  through the rest.
+- Two downloads that finished at the same moment under the same file name could replace
+  one another instead of one being renamed.
+- A download that finished while the app was closing could be fetched again on the next
+  start.
+- On Windows the temporary folder is no longer marked hidden once per download, which
+  started one extra process for every file.
+
+### Changed
+
+- *Select all* and *Select none* in the folder dialog are gone: all files that pass the
+  filters are selected, single files can be unticked, and *Tick all again* undoes that.
+- The files of a folder are announced once, by the folder, when all of them are done.
+
+## 0.3.1
+
+### Changed
+
+- A folder listing scan has no size limit any more (it stopped at 2,000 folders or 20,000
+  files). A limit can be set under *Settings → Network → Folder listings*: *Most folders
+  one scan reads* and *Most files one scan lists*, `0` = no limit.
+
+## 0.3.0
+
+### New
+
+- **Folder listings.** *Add → Folder listing* (*Ctrl+Shift+D*) downloads the files of a
+  folder page of a web server ("Index of /…"), with its sub-folders.
+  - **Scan** reads the folder and the folders below it, down to a level you choose, and
+    lists every file with its size where the page shows one.
+  - Filter the files with patterns (`*.zip, *.iso`, or skip `*.txt, thumbs/*`) and untick
+    single files.
+  - The files are saved in the same folders as on the server, below a folder you can name.
+  - Headers, cookies or a login profile from the *Request* tab are used for reading the
+    pages and for every file.
+  - The folder is one group in the list; its options can be edited later like any other
+    download, and a new destination keeps the sub-folders.
+  - Works with the folder pages of Apache, nginx, IIS, lighttpd, Caddy and similar servers.
+
+## 0.2.1
+
+### Fixed
+
+- *Download update* in the installed app failed with "Cannot read properties of undefined
+  (reading 'downloadUpdate')". The update is downloaded and installed from inside the app
+  again.
+
+Versions 0.1.0 and 0.2.0 cannot update themselves because of this error: install 0.2.1
+once with the installer from this page. Settings and the download list are kept.
 
 ## 0.2.0
 

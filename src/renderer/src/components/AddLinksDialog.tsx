@@ -141,7 +141,7 @@ export function AddLinksDialog(props: { prefill?: CurlParseResult; text?: string
   };
 
   return (
-    <Dialog open modalType="modal" onOpenChange={(_, d) => !d.open && close()}>
+    <Dialog open modalType="modal" onOpenChange={(_, d) => !d.open && d.type !== 'backdropClick' && close()}>
       <DialogSurface className="dlg-wide">
         <DialogBody>
           <DialogTitle>Add links</DialogTitle>

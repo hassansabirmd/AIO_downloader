@@ -13,6 +13,7 @@ import {
   EditRegular,
   DocumentRegular,
   FolderOpenRegular,
+  FolderRegular,
   FolderZipRegular,
   OpenRegular,
   PauseRegular,
@@ -32,7 +33,7 @@ import { openEditDialog } from './EditDialog';
 const ROW_HEIGHT = 38;
 
 function KindIcon({ task }: { task: Task }) {
-  if (task.kind === 'group') return task.group?.type === 'playlist' ? <VideoClipMultipleRegular className="kind" /> : <FolderZipRegular className="kind" />;
+  if (task.kind === 'group') return task.group?.type === 'playlist' ? <VideoClipMultipleRegular className="kind" /> : task.group?.type === 'folder' ? <FolderRegular className="kind" /> : <FolderZipRegular className="kind" />;
   if (task.kind === 'media') return <VideoClipRegular className="kind" />;
   return <DocumentRegular className="kind" />;
 }
@@ -72,7 +73,13 @@ function TaskRow(props: { row: Row; top: number; selected: boolean; onMouseDown:
         <span className="label" title={title}>
           {t.name || t.url}
         </span>
-        {t.group ? <span className="muted small">{t.group.childIds.length} items</span> : null}
+        {t.group ? (
+          <span className="muted small" title={t.group.source && t.group.source.total > t.group.childIds.length ? 'A large folder is worked through a few hundred files at a time. Finished files leave the list.' : undefined}>
+            {t.group.source && t.group.source.total > t.group.childIds.length && /^\d+\/\d+ done/.test(t.progress.message)
+              ? t.progress.message.replace(/\d+/g, (n) => Number(n).toLocaleString('en-US'))
+              : `${(t.group.source?.total ?? t.group.childIds.length).toLocaleString('en-US')} items`}
+          </span>
+        ) : null}
       </div>
       <div className="cell col-status" title={t.error || t.progress.message || undefined}>
         <span className={`status-dot ${t.status}`} />

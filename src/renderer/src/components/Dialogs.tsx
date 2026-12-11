@@ -9,6 +9,7 @@ import { attempt, copyText, notify } from '../ui';
 import { AddLinksDialog } from './AddLinksDialog';
 import { AddMediaDialog } from './AddMediaDialog';
 import { EditDialog } from './EditDialog';
+import { FolderDialog } from './FolderDialog';
 import { MultipartDialog } from './MultipartDialog';
 
 const close = () => useApp.getState().openDialog(null);
@@ -47,7 +48,7 @@ function CurlDialog() {
 
   const req = result?.ok ? result.request : null;
   return (
-    <Dialog open modalType="modal" onOpenChange={(_, d) => !d.open && close()}>
+    <Dialog open modalType="modal" onOpenChange={(_, d) => !d.open && d.type !== 'backdropClick' && close()}>
       <DialogSurface className="dlg-mid">
         <DialogBody>
           <DialogTitle>Import a cURL command</DialogTitle>
@@ -124,7 +125,7 @@ function AboutDialog() {
       ]
     : [];
   return (
-    <Dialog open modalType="modal" onOpenChange={(_, d) => !d.open && close()}>
+    <Dialog open modalType="modal" onOpenChange={(_, d) => !d.open && d.type !== 'backdropClick' && close()}>
       <DialogSurface className="dlg-mid">
         <DialogBody>
           <DialogTitle>About {APP_NAME}</DialogTitle>
@@ -173,7 +174,7 @@ function UpdateDialog() {
   const u = useApp((s) => s.update);
   const state = u?.state ?? 'checking';
   return (
-    <Dialog open modalType="modal" onOpenChange={(_, d) => !d.open && close()}>
+    <Dialog open modalType="modal" onOpenChange={(_, d) => !d.open && d.type !== 'backdropClick' && close()}>
       <DialogSurface className="dlg-mid">
         <DialogBody>
           <DialogTitle>Software update</DialogTitle>
@@ -252,7 +253,7 @@ function RemoveDialog({ ids }: { ids: string[] }) {
   }, []);
   if (!confirm) return null;
   return (
-    <Dialog open modalType="alert" onOpenChange={(_, d) => !d.open && close()}>
+    <Dialog open modalType="alert" onOpenChange={(_, d) => !d.open && d.type !== 'backdropClick' && close()}>
       <DialogSurface style={{ maxWidth: 480 }}>
         <DialogBody>
           <DialogTitle>
@@ -328,6 +329,7 @@ export function Dialogs() {
       {dialog?.type === 'add-links' && <AddLinksDialog key={dialog.prefill?.url ?? dialog.text ?? 'links'} prefill={dialog.prefill} text={dialog.text} />}
       {dialog?.type === 'add-media' && <AddMediaDialog text={dialog.text} />}
       {dialog?.type === 'add-multipart' && <MultipartDialog />}
+      {dialog?.type === 'add-folder' && <FolderDialog url={dialog.url} />}
       {dialog?.type === 'curl' && <CurlDialog />}
       {dialog?.type === 'about' && <AboutDialog />}
       {dialog?.type === 'update' && <UpdateDialog />}
