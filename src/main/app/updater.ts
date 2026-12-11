@@ -1,24 +1,44 @@
 import { EventEmitter } from 'node:events';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
 import { app, net, shell } from 'electron';
+import type { AppUpdater } from 'electron-updater';
 import { REPO_NAME, REPO_OWNER, REPO_URL } from '@shared/defaults';
-import type { UpdateStatus } from '@shared/types';
+import type { SelfUpdateKind, UpdateStatus } from '@shared/types';
 import { compareVersions } from '@shared/util';
 import type { ScopedLogger } from '../core/logger';
+import { selfUpdateKind } from './update-kind';
+
+function readPackageType(): string {
+  try {
+    return fs.readFileSync(path.join(process.resourcesPath, 'package-type'), 'utf8');
+  } catch {
+    return '';
+  }
+}
 
 /**
- * Update check. The NSIS-installed Windows build can download and install updates through
- * electron-updater; portable and development builds only compare versions against the
- * latest GitHub release and link to it.
+ * Update check. Installed builds (Windows setup, AppImage, .deb) download and install updates
+ * through electron-updater; the others only compare versions against the latest GitHub
+ * release and link to it.
  */
 export class Updater extends EventEmitter {
   private state: UpdateStatus;
-  private wired = false;
+  private readonly kind: SelfUpdateKind;
+  private instance: AppUpdater | null = null;
 
   constructor(
     private readonly log: ScopedLogger,
     private readonly portable: boolean,
   ) {
     super();
+    this.kind = selfUpdateKind({
+      platform: process.platform,
+      packaged: app.isPackaged,
+      portable: this.portable,
+      appImage: process.env.APPIMAGE,
+      packageType: process.platform === 'linux' && app.isPackaged ? readPackageType() : '',
+    });
     this.state = {
       state: 'idle',
       currentVersion: app.getVersion(),
@@ -27,12 +47,14 @@ export class Updater extends EventEmitter {
       url: `${REPO_URL}/releases`,
       progress: 0,
       error: '',
-      canInstall: this.canSelfInstall(),
+      canInstall: this.kind !== '',
+      installKind: this.kind,
     };
+    if (this.kind) this.log.info(`updates install as: ${this.kind}`);
   }
 
   private canSelfInstall(): boolean {
-    return app.isPackaged && !this.portable && process.platform === 'win32';
+    return this.kind !== '';
   }
 
   status(): UpdateStatus {
@@ -45,16 +67,19 @@ export class Updater extends EventEmitter {
     return this.state;
   }
 
-  private async updater() {
-    const { autoUpdater } = await import('electron-updater');
-    if (!this.wired) {
-      this.wired = true;
-      autoUpdater.autoDownload = false;
-      autoUpdater.autoInstallOnAppQuit = false;
-      autoUpdater.on('download-progress', (p) => this.set({ state: 'downloading', progress: (p.percent || 0) / 100 }));
-      autoUpdater.on('update-downloaded', () => this.set({ state: 'downloaded', progress: 1 }));
-      autoUpdater.on('error', (err) => this.set({ state: 'error', error: err?.message || String(err) }));
-    }
+  private async updater(): Promise<AppUpdater> {
+    if (this.instance) return this.instance;
+    // The updater class follows how this copy was installed, not electron-updater's own guess.
+    const lib = await import('electron-updater');
+    // A named import of autoUpdater is undefined here: it is only a property of the default
+    // export, and the classes are the named exports.
+    const autoUpdater: AppUpdater = this.kind === 'appimage' ? new lib.AppImageUpdater() : this.kind === 'deb' ? new lib.DebUpdater() : new lib.NsisUpdater();
+    autoUpdater.autoDownload = false;
+    autoUpdater.autoInstallOnAppQuit = false;
+    autoUpdater.on('download-progress', (p) => this.set({ state: 'downloading', progress: (p.percent || 0) / 100 }));
+    autoUpdater.on('update-downloaded', () => this.set({ state: 'downloaded', progress: 1 }));
+    autoUpdater.on('error', (err) => this.set({ state: 'error', error: err?.message || String(err) }));
+    this.instance = autoUpdater;
     return autoUpdater;
   }
 

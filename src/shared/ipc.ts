@@ -114,6 +114,8 @@ export interface Api {
   openLogsFolder(): void;
   exportDebugBundle(): string;
   checkForUpdates(): UpdateStatus;
+  /** The last known update state, without asking GitHub. */
+  updateStatus(): UpdateStatus;
   downloadUpdate(): void;
   installUpdate(): void;
   cancelPostAction(): void;

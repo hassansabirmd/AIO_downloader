@@ -74,18 +74,33 @@ function findOnPath(names: string[]): string {
   return '';
 }
 
-/** Full 7-Zip installs on Windows; unlike the bundled 7za they can extract RAR. */
+/**
+ * Full 7-Zip installs, preferred over the bundled 7za, which cannot extract RAR. On Linux these
+ * are 7zz (7-Zip from 7-zip.org or the "7zip" package) and 7z (the "7zip" package of Ubuntu
+ * 24.04 and later, or p7zip); RAR needs the "7zip-rar" or "p7zip-rar" package there.
+ */
 function installed7z(): string[] {
-  if (process.platform !== 'win32') return [];
+  if (process.platform !== 'win32') {
+    const found = findOnPath(['7zz', '7z']);
+    return found ? [found] : [];
+  }
   const roots = [process.env.ProgramFiles, process.env.ProgramW6432, process.env['ProgramFiles(x86)']];
   return [...new Set(roots.filter((r): r is string => !!r))].map((r) => path.join(r, '7-Zip', '7z.exe'));
 }
 
-function installHint(name: BinaryName): string {
+/** Debian/Ubuntu packages that provide a tool (yt-dlp and Deno are better taken from the Binary manager). */
+const APT_PACKAGES: Partial<Record<BinaryName, string>> = { aria2c: 'aria2', ffmpeg: 'ffmpeg', ffprobe: 'ffmpeg', rclone: 'rclone' };
+
+export function installHint(name: BinaryName, platform: NodeJS.Platform = process.platform): string {
   const title = CATALOG[name].title;
   if (name === '7z') return 'The bundled 7-Zip is missing; reinstall the app or set a path.';
-  if (process.platform === 'darwin') return `Not found. Install ${title} yourself (for example with Homebrew) or set its path.`;
-  if (process.platform === 'linux') return `Not found. Install ${title} with your package manager or set its path.`;
+  if (platform === 'darwin') return `Not found. Install ${title} yourself (for example with Homebrew) or set its path.`;
+  if (platform === 'linux') {
+    const pkg = APT_PACKAGES[name];
+    return pkg
+      ? `Not found. On Ubuntu or Debian install it with "sudo apt install ${pkg}" (other systems: the package manager), then press Refresh. Or set its path.`
+      : `Not found. Install ${title} with your package manager or set its path.`;
+  }
   return `Not found. Install ${title} yourself and set its path.`;
 }
 

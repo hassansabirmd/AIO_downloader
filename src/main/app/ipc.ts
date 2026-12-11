@@ -320,6 +320,7 @@ export function registerIpc(ctx: AppContext): void {
       return r.filePath;
     },
     checkForUpdates: () => ctx.updater.check(),
+    updateStatus: () => ctx.updater.status(),
     downloadUpdate: () => ctx.updater.download(),
     installUpdate: () => ctx.updater.install(),
     cancelPostAction: () => ctx.scheduler.cancelPostAction(),

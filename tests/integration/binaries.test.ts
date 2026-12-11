@@ -9,7 +9,7 @@ import { Agent } from 'undici';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { BinaryName, BinaryStatus } from '../../src/shared/types';
 import { CATALOG, downloadPlan, exeName, parseChecksums, parseVersion, type DownloadPlan } from '../../src/main/binaries/catalog';
-import { BinaryManager, downloadToFile } from '../../src/main/binaries/manager';
+import { BinaryManager, downloadToFile, installHint } from '../../src/main/binaries/manager';
 import { Logger } from '../../src/main/core/logger';
 import { SettingsStore } from '../../src/main/core/settings';
 import { content, sha256, startTestServer, type TestServer } from './server';
@@ -153,7 +153,9 @@ describe('binary detection', () => {
     const m = make();
     // Paths are known right away; versions come with the first refresh.
     const bundled = tools.sevenZip();
-    if (posix) expect(m.resolve('7z')).toBe(bundled);
+    // On Linux a full 7-Zip of the system (7zz, 7z) is preferred over the bundled 7za.
+    const system7z = posix ? which('7zz') || which('7z') : '';
+    if (posix) expect(m.resolve('7z')).toBe(system7z || bundled);
     expect(byName(m.status(), '7z').version).toBe('');
 
     settings.set({ binaries: { paths: { 'yt-dlp': tools.ytdlp(), rclone: tools.rclone() } } });
@@ -177,7 +179,7 @@ describe('binary detection', () => {
     expect(byName(list, 'rclone')).toMatchObject({ found: true, source: 'custom', path: tools.rclone() });
     expect(byName(list, 'rclone').version).toMatch(/^\d+\.\d+(\.\d+)?/);
 
-    if (posix) expect(byName(list, '7z')).toMatchObject({ found: true, source: 'bundled', path: bundled, installable: false });
+    if (posix) expect(byName(list, '7z')).toMatchObject({ found: true, source: system7z ? 'path' : 'bundled', path: system7z || bundled, installable: false });
     expect(byName(list, '7z').version).toMatch(/^\d+\.\d+/);
 
     for (const name of ['ffmpeg', 'ffprobe', 'aria2c', 'deno'] as const) {
@@ -194,6 +196,14 @@ describe('binary detection', () => {
     }
     if (which('ffmpeg')) expect(byName(list, 'ffmpeg').version).toBe(/^ffmpeg version (\S+)/.exec(execFileSync('ffmpeg', ['-version'], { encoding: 'utf8' }))![1]);
     if (which('aria2c')) expect(byName(list, 'aria2c').version).toMatch(/^\d+\.\d+\.\d+$/);
+  });
+
+  it('tells how to get a tool the app cannot download', () => {
+    expect(installHint('aria2c', 'linux')).toMatch(/sudo apt install aria2\b/);
+    expect(installHint('ffprobe', 'linux')).toMatch(/sudo apt install ffmpeg\b/);
+    expect(installHint('deno', 'linux')).toBe('Not found. Install Deno with your package manager or set its path.');
+    expect(installHint('aria2c', 'win32')).toBe('Not found. Install aria2 yourself and set its path.');
+    expect(installHint('7z', 'linux')).toMatch(/bundled 7-Zip is missing/);
   });
 
   it('resolves custom path, managed folder, bundled 7-Zip and PATH in that order', async () => {
@@ -220,6 +230,14 @@ describe('binary detection', () => {
     // 2. The bundled 7za wins over PATH.
     const m2 = make({ bundled7z: real });
     if (!installedFull) expect(byName(await m2.refresh(), '7z')).toMatchObject({ source: 'bundled', path: real });
+
+    // 2b. On Linux a full 7-Zip on PATH (7z or 7zz, which can have RAR support) wins over the bundled 7za.
+    if (posix) {
+      const full = copyTo(path.join(root, 'pathdir'), '7z');
+      expect(byName(await m2.refresh(), '7z')).toMatchObject({ source: 'path', path: full });
+      fs.rmSync(full);
+      expect(byName(await m2.refresh(), '7z')).toMatchObject({ source: 'bundled', path: real });
+    }
 
     // 3. A binary in the managed folder wins over both.
     const managed = copyTo(m2.binDir, exeName('7z'));

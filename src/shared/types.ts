@@ -569,7 +569,14 @@ export interface UpdateStatus {
   progress: number;
   error: string;
   canInstall: boolean;
+  /**
+   * How this copy updates itself: the Windows installer, by replacing the AppImage file, or
+   * by installing the .deb package (asks for an administrator password). '' = it cannot.
+   */
+  installKind: SelfUpdateKind;
 }
+
+export type SelfUpdateKind = '' | 'installer' | 'appimage' | 'deb';
 
 export interface AppInfo {
   name: string;

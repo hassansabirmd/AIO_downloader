@@ -200,8 +200,16 @@ function UpdateDialog() {
                     <ProgressBar value={u.progress} />
                   </Field>
                 )}
-                {state === 'downloaded' && <p>The update is downloaded and will be installed when the app restarts.</p>}
-                {!u.canInstall && state === 'available' && <p className="muted small">This copy cannot update itself (portable or development build). Download the new version from the release page.</p>}
+                {state === 'downloaded' && (
+                  <p>
+                    {u.installKind === 'deb'
+                      ? 'The update is downloaded. "Restart and install" asks for an administrator password to install the new package, then starts the app again.'
+                      : u.installKind === 'appimage'
+                        ? 'The update is downloaded. "Restart and install" replaces this AppImage file with the new version and starts it.'
+                        : 'The update is downloaded and will be installed when the app restarts.'}
+                  </p>
+                )}
+                {!u.canInstall && state === 'available' && <p className="muted small">This copy cannot update itself (portable zip, unpacked folder or development build). Download the new version from the release page.</p>}
               </>
             )}
           </DialogContent>

@@ -225,7 +225,7 @@ export function MediaAdvancedEditor(props: { value: MediaOptions; onChange: (v: 
         <Field label="Concurrent fragments" hint="Parallel segment downloads for HLS / DASH.">
           <Input type="number" min={1} max={32} disabled={m.downloader !== 'native'} value={String(m.concurrentFragments)} onChange={(_, d) => set({ concurrentFragments: Math.max(1, Math.min(32, parseInt(d.value, 10) || 1)) })} />
         </Field>
-        <Field label="Cookies from an installed browser" hint="yt-dlp reads that browser's cookie store. A browser profile (Request tab) is more reliable on Windows.">
+        <Field label="Cookies from an installed browser" hint="yt-dlp reads that browser's cookie store. A browser profile (Request tab) is more reliable, above all on Windows.">
           <Select value={m.cookiesFromBrowser} onChange={(_, d) => set({ cookiesFromBrowser: d.value })}>
             <option value="">Do not use</option>
             {['chrome', 'edge', 'firefox', 'brave', 'opera', 'vivaldi', 'chromium', 'safari'].map((b) => (

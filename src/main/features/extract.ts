@@ -49,9 +49,13 @@ export async function describe7zFailure(code: number, stderr: string, archive: s
   if (/can ?not open (the )?file as (\[\w+\] )?archive|is not (a )?supported archive|unsupported (method|archive)/i.test(stderr)) {
     if (/\.rar$/i.test(name) || /\.r\d{2}$/i.test(name) || (await looksLikeRar(archive))) {
       // 7za and 7zr are the reduced standalone builds without the RAR decoder.
+      const full =
+        process.platform === 'win32'
+          ? 'Install the full 7-Zip from 7-zip.org or set the path of a full 7z in Tools → Binary Manager.'
+          : 'Install a full 7-Zip with RAR support (Ubuntu and Debian: "sudo apt install 7zip 7zip-rar") or set the path of a full 7z in Tools → Binary Manager.';
       return /^7z[ar]/i.test(path.basename(sevenZip))
-        ? `${name} is a RAR archive, which the bundled 7-Zip (7za) cannot extract. Install the full 7-Zip from 7-zip.org or set the path of a full 7z in Tools → Binary Manager.`
-        : `${name} is a RAR archive this 7-Zip could not open: it is damaged, or RAR support is missing (a full 7-Zip from 7-zip.org has it).`;
+        ? `${name} is a RAR archive, which the bundled 7-Zip (7za) cannot extract. ${full}`
+        : `${name} is a RAR archive this 7-Zip could not open: it is damaged, or RAR support is missing. ${full}`;
     }
     if (/unsupported method/i.test(stderr)) return `${name} uses a compression method this 7-Zip does not support. A full, current 7-Zip install may be needed. (${detail})`;
     return `${name} is not an archive 7-Zip can open, or it is damaged.`;

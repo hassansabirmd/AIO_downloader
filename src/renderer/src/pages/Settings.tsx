@@ -3,7 +3,7 @@ import { Button, Field, MessageBar, MessageBarBody, Select, Switch, Tab, TabList
 import { ArrowResetRegular, BugRegular, FolderOpenRegular, WindowDevToolsRegular } from '@fluentui/react-icons';
 import { DEFAULT_USER_AGENT } from '@shared/defaults';
 import type { DeepPartial, HashAlgo, LogLevel, MediaOptions, Settings } from '@shared/types';
-import { api } from '../api';
+import { api, isWindows } from '../api';
 import { useApp } from '../store';
 import { attempt, notify } from '../ui';
 import { MediaAdvancedEditor, MediaFormatEditor, SubtitleEditor } from '../components/AddMediaDialog';
@@ -67,7 +67,7 @@ function General({ s }: { s: Settings }) {
           </Field>
           <Field label="Theme">
             <Select value={g.theme} onChange={(_, d) => patchSettings({ general: { theme: d.value as Settings['general']['theme'] } })}>
-              <option value="system">Follow Windows</option>
+              <option value="system">{isWindows ? 'Follow Windows' : 'Follow the system'}</option>
               <option value="light">Light</option>
               <option value="dark">Dark</option>
             </Select>
@@ -199,7 +199,7 @@ function Engines({ s }: { s: Settings }) {
 function Notifications({ s }: { s: Settings }) {
   const n = s.notifications;
   return (
-    <Section title="Windows notifications" desc="Toast notifications appear in the Windows notification centre.">
+    <Section title="Notifications" desc={isWindows ? 'Toast notifications appear in the Windows notification centre.' : "Notifications appear through the desktop's notification service."}>
       <Switch label="When a download completes" checked={n.onComplete} onChange={(_, d) => patchSettings({ notifications: { onComplete: !!d.checked } })} />
       <Switch label="When a download fails" checked={n.onFailed} onChange={(_, d) => patchSettings({ notifications: { onFailed: !!d.checked } })} />
       <Switch label="When the whole queue has finished" checked={n.onQueueDone} onChange={(_, d) => patchSettings({ notifications: { onQueueDone: !!d.checked } })} />

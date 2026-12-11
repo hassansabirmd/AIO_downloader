@@ -56,8 +56,21 @@ function bundled7z(): string {
     let p = (require('7zip-bin') as { path7za: string }).path7za;
     // Executables cannot be started from inside the asar archive.
     p = p.replace(`app.asar${path.sep}`, `app.asar.unpacked${path.sep}`);
-    if (process.platform !== 'win32') fs.chmodSync(p, 0o755);
-    return fs.existsSync(p) ? p : '';
+    if (!fs.existsSync(p)) return '';
+    if (process.platform !== 'win32') {
+      try {
+        fs.accessSync(p, fs.constants.X_OK);
+      } catch {
+        // Only possible where the file belongs to the user (development, unpacked folder):
+        // the .deb installs it as root and an AppImage is mounted read-only, both executable.
+        try {
+          fs.chmodSync(p, 0o755);
+        } catch {
+          /* reported as "not runnable" by the Binary manager */
+        }
+      }
+    }
+    return p;
   } catch {
     return '';
   }
