@@ -1,5 +1,6 @@
-# Packaging for Windows: NSIS installer (self-updating) + unpacked folder that
-# scripts/make-portable.mjs turns into the portable zip. See README.md, "Building".
+# Packaging. Windows: NSIS installer (self-updating) + unpacked folder that
+# scripts/make-portable.mjs turns into the portable zip. Linux (built for Ubuntu): AppImage
+# (self-updating, runs without installing) + .deb package. See README.md, "Building".
 appId: com.aiodownloader.app
 productName: AIO Downloader
 copyright: Copyright © AIO Downloader contributors
@@ -70,13 +71,49 @@ nsis:
   deleteAppDataOnUninstall: false
   artifactName: AIO-Downloader-Setup-${version}.${ext}
 
-# Only used for local test builds of the same layout (the E2E run against a packaged app).
 linux:
-  target:
-    - dir
+  icon: build/icon.png
   category: Network
+  executableName: aio-downloader
+  synopsis: Download manager for media and files
+  # The window belongs to the menu entry through desktopName in package.json.
+  syncDesktopName: true
+  target:
+    - target: AppImage
+      arch:
+        - x64
+    - target: deb
+      arch:
+        - x64
+  # The complete list (see "files" above), plus: no 7-Zip builds for other systems.
+  files:
+    - out/**/*
+    - package.json
+    - "!node_modules/**/*.map"
+    - "!node_modules/7zip-bin/win/**"
+    - "!node_modules/7zip-bin/mac/**"
 
-# Where the installed app looks for updates (electron-updater reads latest.yml of the newest release).
+# The static AppImage runtime needs no libfuse2, which Ubuntu 22.04 and later do not install.
+# Its launcher starts the app without Chromium's sandbox only where the system does not allow
+# it (user namespaces restricted by AppArmor, as on Ubuntu 24.04).
+toolsets:
+  appimage: "1.0.3"
+
+appImage:
+  artifactName: AIO-Downloader-${version}-x86_64.${ext}
+
+deb:
+  artifactName: aio-downloader_${version}_amd64.${ext}
+  maintainer: AIO Downloader contributors
+  packageCategory: net
+  priority: optional
+  # aria2c cannot be downloaded by the app on Linux (no official builds); apt installs it
+  # with the package unless recommended packages are turned off.
+  recommends:
+    - aria2
+
+# Where the installed app looks for updates (electron-updater reads latest.yml on Windows and
+# latest-linux.yml on Linux, from the newest release).
 publish:
   provider: github
   owner: hassansabirmd

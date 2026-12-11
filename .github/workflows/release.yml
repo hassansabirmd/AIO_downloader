@@ -4,14 +4,15 @@ name: Release
 #
 # 1. Automatically. Raise "version" in package.json (and describe the version in
 #    CHANGELOG.md) and push to the default branch. Once the CI workflow has passed for that
-#    commit, this workflow builds the Windows installer and the portable zip, puts the tag
-#    "v<version>" on the commit and publishes the GitHub release. A version whose tag exists
-#    is left alone, so ordinary pushes release nothing.
+#    commit, this workflow builds the Windows installer and portable zip and the Linux
+#    AppImage and .deb package, puts the tag "v<version>" on the commit and publishes the
+#    GitHub release with all of them at once. A version whose tag exists is left alone, so
+#    ordinary pushes release nothing.
 # 2. By hand. Push a tag "v<version>" with git, or publish a release with a new tag on the
 #    GitHub website; the files are then added to that release.
 #
 # The text of the release is the version's section of CHANGELOG.md. The installed app finds
-# updates through latest.yml of the newest release.
+# updates through latest.yml (Windows) and latest-linux.yml (Linux) of the newest release.
 on:
   push:
     tags:
@@ -100,16 +101,96 @@ jobs:
             echo "sha=$sha"
           } >> "$GITHUB_OUTPUT"
 
-  release:
-    name: Build and publish
+  windows:
+    name: Build for Windows
     needs: check
     if: needs.check.outputs.release == 'true'
     runs-on: windows-latest
     timeout-minutes: 45
-    # One release build at a time. A build that had to wait looks again (first step)
-    # whether its version was published by the build before it.
+    env:
+      APP_VERSION: ${{ needs.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.check.outputs.sha }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Type-check
+        run: npm run typecheck
+
+      - name: Unit tests
+        run: npm run test:unit
+
+      - name: Build the installer and the portable zip
+        run: npm run dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-windows
+          path: |
+            release/AIO-Downloader-Setup-${{ env.APP_VERSION }}.exe
+            release/AIO-Downloader-Setup-${{ env.APP_VERSION }}.exe.blockmap
+            release/latest.yml
+            release/AIO-Downloader-${{ env.APP_VERSION }}-portable-x64.zip
+          if-no-files-found: error
+          retention-days: 7
+
+  linux:
+    name: Build for Linux
+    needs: check
+    if: needs.check.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      APP_VERSION: ${{ needs.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.check.outputs.sha }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Type-check
+        run: npm run typecheck
+
+      - name: Unit tests
+        run: npm run test:unit
+
+      - name: Build the AppImage and the .deb package
+        run: npm run dist:linux
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-linux
+          path: |
+            release/AIO-Downloader-${{ env.APP_VERSION }}-x86_64.AppImage
+            release/aio-downloader_${{ env.APP_VERSION }}_amd64.deb
+            release/latest-linux.yml
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: Publish
+    needs: [check, windows, linux]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # One publish at a time. A run that had to wait looks again (first step) whether its
+    # version was published by the run before it.
     concurrency:
-      group: release-build
+      group: release-publish
       cancel-in-progress: false
     env:
       APP_VERSION: ${{ needs.check.outputs.version }}
@@ -139,27 +220,12 @@ jobs:
           fi
           echo "go=$go" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/setup-node@v4
+      - uses: actions/download-artifact@v4
         if: steps.guard.outputs.go == 'true'
         with:
-          node-version: 22
-          cache: npm
-
-      - name: Install dependencies
-        if: steps.guard.outputs.go == 'true'
-        run: npm ci
-
-      - name: Type-check
-        if: steps.guard.outputs.go == 'true'
-        run: npm run typecheck
-
-      - name: Unit tests
-        if: steps.guard.outputs.go == 'true'
-        run: npm run test:unit
-
-      - name: Build the installer and the portable zip
-        if: steps.guard.outputs.go == 'true'
-        run: npm run dist
+          pattern: release-*
+          path: release
+          merge-multiple: true
 
       - name: Publish the release
         if: steps.guard.outputs.go == 'true'
@@ -173,6 +239,9 @@ jobs:
             "release/AIO-Downloader-Setup-$APP_VERSION.exe.blockmap"
             "release/latest.yml"
             "release/AIO-Downloader-$APP_VERSION-portable-x64.zip"
+            "release/AIO-Downloader-$APP_VERSION-x86_64.AppImage"
+            "release/aio-downloader_${APP_VERSION}_amd64.deb"
+            "release/latest-linux.yml"
           )
           for f in "${files[@]}"; do
             if [ ! -f "$f" ]; then

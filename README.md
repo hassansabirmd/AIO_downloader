@@ -1,7 +1,7 @@
 # AIO Downloader
 
-A download manager for Windows, made for people who want to see and control what a download
-does. It downloads **media** (m3u8 / HLS / DASH streams, video pages, playlists) with
+A download manager for Windows and Linux (Ubuntu), made for people who want to see and
+control what a download does. It downloads **media** (m3u8 / HLS / DASH streams, video pages, playlists) with
 yt-dlp and FFmpeg, and **any other file** with its own multi-connection HTTP engine that
 exposes the whole request. Finished files can be joined, verified, extracted, passed through
 your own script, uploaded to cloud storage and recorded in a spreadsheet.
@@ -51,7 +51,7 @@ your own script, uploaded to cloud storage and recorded in a spreadsheet.
   (run a command, sleep, hibernate, shut down, exit)
 - Site presets that apply headers, cookies, profile, proxy, engine, folders and plugins by
   link pattern
-- Checksum verification (MD5, SHA-1, SHA-256, SHA-512), archive extraction, Windows
+- Checksum verification (MD5, SHA-1, SHA-256, SHA-512), archive extraction, desktop
   notifications
 
 **Plugins**
@@ -76,15 +76,37 @@ Chromium's developer tools.
 
 ## Install
 
-Download from the [Releases](https://github.com/hassansabirmd/AIO_downloader/releases) page:
+Download from the [Releases](https://github.com/hassansabirmd/AIO_downloader/releases) page.
+
+**Windows** 10 or 11, 64-bit:
 
 - `AIO-Downloader-Setup-<version>.exe`: installer, per user, with update check and
   in-app update.
 - `AIO-Downloader-<version>-portable-x64.zip`: extract anywhere and run
   `AIO Downloader.exe`. Settings and data stay in the `data` folder next to it.
 
-Windows 10 or 11, 64-bit. The builds are not code-signed, so Windows SmartScreen asks for
-confirmation on first start (*More info → Run anyway*).
+The builds are not code-signed, so Windows SmartScreen asks for confirmation on first start
+(*More info → Run anyway*).
+
+**Linux**, 64-bit (x86-64). Built and tested for Ubuntu 22.04 and later; other current
+distributions work with the AppImage.
+
+- `aio-downloader_<version>_amd64.deb`: package for Ubuntu and Debian, with a menu entry
+  and in-app update (asks for your password). Install it with
+
+  ```bash
+  sudo apt install ./aio-downloader_<version>_amd64.deb
+  ```
+
+  and start *AIO Downloader* from the applications menu or with `aio-downloader`.
+  `sudo apt remove aio-downloader` removes it; your settings stay in
+  `~/.config/AIO Downloader`.
+- `AIO-Downloader-<version>-x86_64.AppImage`: runs without installing. Make it executable
+  (*Properties → Allow executing file as program*, or `chmod +x` on the file) and start it.
+  It updates itself by replacing the file. Settings stay in `~/.config/AIO Downloader`.
+
+aria2 cannot be downloaded by the app on Linux; the `.deb` installs it with the package
+(or `sudo apt install aria2`).
 
 On first start, open **Binary manager** and install the tools you need (yt-dlp, FFmpeg,
 aria2, rclone, Deno). They are downloaded from their projects' own release pages and
@@ -122,6 +144,7 @@ npm run dev
 | `npm run build` | Compiles to `out/` |
 | `npm run test:e2e` | Drives the built app with Playwright through the main workflows and writes screenshots to `tests/e2e/screenshots` |
 | `npm run dist` | On Windows: builds `release/AIO-Downloader-Setup-<version>.exe` and `release/AIO-Downloader-<version>-portable-x64.zip`, after checking what went into the package (`scripts/check-package.mjs`) |
+| `npm run dist:linux` | On Linux: builds `release/AIO-Downloader-<version>-x86_64.AppImage` and `release/aio-downloader_<version>_amd64.deb`, with the same check |
 
 The integration and end-to-end tests run against a local test server and use real tools:
 `ffmpeg`, `ffprobe` and (on Linux) `aria2c` must be on `PATH`; yt-dlp and rclone are
@@ -130,15 +153,16 @@ end-to-end pass as `xvfb-run -a npm run test:e2e`.
 
 ### Continuous integration and releases
 
-- `.github/workflows/ci.yml` runs on every push and pull request: type-check, tests and the
-  end-to-end pass on Linux; type-check, tests, the installer and portable builds, and the
-  end-to-end pass against the packaged app on Windows. There the tests also install
-  yt-dlp, FFmpeg, aria2, rclone and Deno through the Binary manager from their real release
-  pages, the installer is installed silently, started and uninstalled, and the portable zip
-  is unpacked and started (`tests/e2e/smoke.mjs`). The Windows builds are attached to the
-  run as artifacts.
-- `.github/workflows/release.yml` publishes the installer, the portable zip and the update
-  metadata as a GitHub release. Installed copies find new versions there.
+- `.github/workflows/ci.yml` runs on every push and pull request, on Linux and on Windows:
+  type-check, tests, the packages of that system and the end-to-end pass against the
+  packaged app. On Windows the tests also install yt-dlp, FFmpeg, aria2, rclone and Deno
+  through the Binary manager from their real release pages, the installer is installed
+  silently, started and uninstalled, and the portable zip is unpacked and started. On Linux
+  the `.deb` is installed with apt and started as a normal user with Chromium's sandbox,
+  then removed, and the AppImage is started (`tests/e2e/smoke.mjs`). The builds are attached
+  to the run as artifacts.
+- `.github/workflows/release.yml` publishes the Windows and Linux files and the update
+  metadata as one GitHub release. Installed copies find new versions there.
 
 To release a version, raise `version` in `package.json`, describe the version under a
 `## <version>` heading in `CHANGELOG.md` (that section becomes the text of the release) and

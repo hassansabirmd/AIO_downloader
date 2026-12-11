@@ -2,7 +2,12 @@
 // run.mjs, and checks that it finds the files it ships with and keeps its data where it
 // should (the folder "data" next to the exe for the portable build).
 //
-//   node tests/e2e/smoke.mjs <exe> --data <expected data folder> [--shot <png>]
+//   node tests/e2e/smoke.mjs <exe or AppImage> --data <expected data folder> [--shot <png>]
+//        [--sandbox] [--update <installer|appimage|deb|none>]
+//
+// On Linux the app is started with --no-sandbox unless --sandbox is given: an installed .deb
+// and the AppImage have to start with Chromium's sandbox as a normal user, as from the menu.
+// --update checks how the copy would install updates.
 import fs from 'node:fs';
 import path from 'node:path';
 import { _electron as electron } from 'playwright-core';
@@ -12,8 +17,11 @@ const option = (name) => {
   const i = args.indexOf(name);
   return i >= 0 ? args.splice(i, 2)[1] : '';
 };
+const sandbox = args.includes('--sandbox');
+if (sandbox) args.splice(args.indexOf('--sandbox'), 1);
 const expectedData = option('--data');
 const shot = option('--shot');
+const expectedUpdate = option('--update');
 const exe = path.resolve(args[0] || '');
 if (!args[0] || !fs.existsSync(exe)) {
   console.error(`smoke: application not found: ${exe}`);
@@ -32,7 +40,8 @@ const check = (ok, message) => {
 
 const env = { ...process.env, ELECTRON_RENDERER_URL: '' };
 delete env.AIO_USER_DATA;
-const app = await electron.launch({ executablePath: exe, args: process.platform === 'linux' ? ['--no-sandbox'] : [], env, colorScheme: null });
+// Playwright adds --no-sandbox on Linux unless chromiumSandbox is set.
+const app = await electron.launch({ executablePath: exe, args: process.platform === 'linux' && !sandbox ? ['--no-sandbox'] : [], chromiumSandbox: sandbox, env, colorScheme: null });
 try {
   const page = await app.firstWindow();
   await page.locator('.nav').waitFor({ timeout: 60_000 });
@@ -42,6 +51,8 @@ try {
     name: a.getName(),
     userData: a.getPath('userData'),
     resources: process.resourcesPath,
+    sandboxed: !process.argv.includes('--no-sandbox'),
+    appImage: process.env.APPIMAGE || '',
   }));
   console.log(`smoke: ${info.name} ${info.version}, data in ${info.userData}`);
   check(info.packaged, 'runs as a packaged application');
@@ -51,6 +62,29 @@ try {
     check(fs.existsSync(path.join(info.resources, rel)), `ships ${rel}`);
   }
   check((await page.title()) === 'AIO Downloader', 'window title');
+  if (process.platform === 'linux') {
+    console.log(`smoke: Chromium sandbox ${info.sandboxed ? 'on' : 'off'}${info.appImage ? `, AppImage ${info.appImage}` : ''}`);
+    if (sandbox && !info.appImage) check(info.sandboxed, 'runs with the Chromium sandbox');
+    // Started as a process from the unpacked folder: a mounted AppImage is read-only and an
+    // installed package belongs to root, so the file must be executable as shipped.
+    const sevenZa = path.join(info.resources, 'app.asar.unpacked/node_modules/7zip-bin/linux', process.arch, '7za');
+    let runnable = false;
+    try {
+      fs.accessSync(sevenZa, fs.constants.X_OK);
+      runnable = true;
+    } catch {
+      /* reported below */
+    }
+    check(runnable, 'the bundled 7za is executable');
+  }
+  if (expectedUpdate) {
+    const update = await page.evaluate(async () => {
+      const r = await window.aioBridge.invoke('updateStatus', []);
+      return r.ok ? r.value : null;
+    });
+    const kind = update ? update.installKind || 'none' : 'no status';
+    check(kind === expectedUpdate, `installs updates as "${expectedUpdate}" (got "${kind}")`);
+  }
 
   // The bundled 7-Zip starts, so files unpacked from the archive of the app are usable.
   const tools = await page.evaluate(async () => {

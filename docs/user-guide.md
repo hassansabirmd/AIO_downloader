@@ -1,6 +1,6 @@
 # User guide
 
-AIO Downloader is a download manager for Windows with two main jobs:
+AIO Downloader is a download manager for Windows and Linux with two main jobs:
 
 - **Media**: m3u8 / HLS / DASH streams, video pages and playlists, downloaded with yt-dlp
   and FFmpeg.
@@ -43,7 +43,7 @@ programs, fetched on demand:
 | yt-dlp | All media downloads | Binary manager |
 | FFmpeg + FFprobe | Merging video and audio, re-encoding, subtitles | Binary manager |
 | Deno | YouTube support in yt-dlp | Binary manager |
-| aria2 | Torrents, magnet links, FTP/SFTP, Metalink; optional engine for HTTP | Binary manager |
+| aria2 | Torrents, magnet links, FTP/SFTP, Metalink; optional engine for HTTP | Binary manager (Windows); on Linux the `.deb` package or `sudo apt install aria2` |
 | rclone | Cloud upload | Binary manager |
 | 7-Zip | Extracting archives | Comes with the app |
 
@@ -53,7 +53,8 @@ checksums published by each project. Plain file downloads need none of these too
 
 If you already have a tool, the Binary manager finds it on `PATH`, and each tool has a
 field *Use this executable instead* for a copy of your own. RAR archives need a full 7-Zip
-or WinRAR installation, which is detected automatically.
+installation, which is detected automatically: on Windows 7-Zip from 7-zip.org, on Ubuntu
+and Debian `sudo apt install 7zip 7zip-rar`.
 
 Then set your **Download folder** in *Settings → General*.
 
@@ -458,7 +459,7 @@ existing file.
 | Network | Concurrent downloads, connections per download, minimum split size, global speed limit, default engine, retries and delays, timeouts, redirects, proxy, default User-Agent, TLS, file allocation. |
 | Media | Defaults for every option of the media dialog, extra yt-dlp arguments for all media downloads. |
 | Engines and verification | Extra aria2 arguments, seed time for torrents, always compute a checksum of finished files. |
-| Notifications | Windows notifications when a download completes, fails, or the queue has finished. |
+| Notifications | Desktop notifications when a download completes, fails, or the queue has finished. |
 | Debugging | Log level, how long logs are kept, HTTP trace recording, hiding secrets. |
 
 How the connection settings interact: a file is split into at most *Connections per
@@ -484,16 +485,17 @@ The global speed limit is shared by all downloads; the status bar has a quick sw
 ## Updates
 
 *Help → Check for Updates* compares your version with the latest release on GitHub. The
-installed version can download and install an update itself; the portable version opens the
-release page. The external tools are updated separately in the Binary manager with
+Windows installer version, the Linux `.deb` package and the AppImage can download and
+install an update themselves: the `.deb` asks for your password to install the new package,
+the AppImage replaces its own file. The portable zip opens the release page. The external tools are updated separately in the Binary manager with
 *Update / reinstall* on each tool, which fetches the current release of that tool.
 
 ## Where things are stored
 
 | What | Where |
 |---|---|
-| Settings, download list, presets, profiles, logs, tools, rclone configuration, history | Installed version: `%APPDATA%\AIO Downloader`. Portable version: the `data` folder next to `AIO Downloader.exe`. *Tools → Open Data Folder* opens it. |
+| Settings, download list, presets, profiles, logs, tools, rclone configuration, history | Windows, installed version: `%APPDATA%\AIO Downloader`. Portable version: the `data` folder next to `AIO Downloader.exe`. Linux: `~/.config/AIO Downloader`. *Tools → Open Data Folder* opens it. |
 | Unfinished downloads | A hidden folder `.aio-incomplete` inside the download folder, or the folder set in *Settings → General*. |
 | Finished downloads | The download folder, or the folder chosen per download. |
 
-Removing the data folder resets the app completely. Uninstalling does not delete it.
+Removing the data folder resets the app completely. Uninstalling (or `sudo apt remove aio-downloader`) does not delete it.

@@ -24,6 +24,27 @@ The installer and the app are not signed with a code-signing certificate. Choose
 info → Run anyway*. The files published on the project's GitHub releases page are built by
 GitHub Actions from the public source.
 
+**Linux: the AppImage does not start.**
+Make the file executable first (*Properties → Allow executing file as program*, or
+`chmod +x` on the file). If it still does not start, run it from a terminal to see the
+message:
+
+- *fusermount3: … not found* or *Cannot mount AppImage*: FUSE is missing. On Ubuntu and
+  Debian `sudo apt install fuse3`. Without FUSE the AppImage also runs as
+  `./AIO-Downloader-<version>-x86_64.AppImage --appimage-extract-and-run`.
+- Chromium's sandbox needs user namespaces. Ubuntu 24.04 and later allow them only to
+  programs with an AppArmor profile; the AppImage then starts without the sandbox by itself.
+  The `.deb` package installs such a profile and keeps the sandbox.
+
+**Linux: the `.deb` does not install.**
+Install it with apt, not with `dpkg -i`, so the libraries it needs are installed too:
+`sudo apt install ./aio-downloader_<version>_amd64.deb` (the `./` is needed).
+
+**"Download update" fails in version 0.1.0 or 0.2.0.**
+Those versions could find an update but not download it. Install 0.3.0 or later once from
+the release page (*Open release page* in the same dialog); from then on updates install
+from inside the app.
+
 **A second start only brings the first window to the front.**
 That is intended: one instance owns the download list.
 
@@ -292,15 +313,17 @@ Open the `.xlsx` instead, or import the CSV with *Data → From Text/CSV* and ch
 A scheduler rule allows downloads only at certain times. Switch the schedule off on the
 Scheduler page or change the rule.
 
-**No Windows notifications.**
-Check *Settings → Notifications*, Windows' own notification settings for AIO Downloader,
-and *Do not disturb* / Focus. The portable version has no Start menu entry, and Windows
-may show its notifications without the app's name or not at all.
+**No notifications.**
+Check *Settings → Notifications*, the system's own notification settings for AIO Downloader,
+and *Do not disturb* / Focus. On Windows the portable version has no Start menu entry, and
+Windows may show its notifications without the app's name or not at all.
 
 **The computer did not sleep or shut down after the queue.**
 The action runs when the last download of a batch has completed or failed, while the app is
 open, and the countdown is not cancelled. A batch with a paused download in it is not
-finished. Hibernate must be enabled in Windows.
+finished. Hibernate must be enabled in Windows. On Linux the actions are
+`systemctl suspend`, `hibernate` and `poweroff`; most desktops allow them for the logged-in
+user, hibernation often needs extra setup.
 
 ## Reporting a problem
 

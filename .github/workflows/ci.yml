@@ -23,7 +23,7 @@ env:
 
 jobs:
   linux:
-    name: Linux (type-check, tests, end-to-end)
+    name: Linux (tests, AppImage, .deb, end-to-end)
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -40,7 +40,7 @@ jobs:
       - name: Install the tools the tests drive
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends ffmpeg aria2 xvfb
+          sudo apt-get install -y --no-install-recommends ffmpeg aria2 xvfb fuse3
 
       - name: Type-check
         run: npm run typecheck
@@ -48,13 +48,57 @@ jobs:
       - name: Unit and integration tests
         run: npm test
 
-      - name: Build
+      - name: Build the AppImage and the .deb package
         if: ${{ !cancelled() }}
-        run: npm run build
+        run: npm run dist:linux
 
-      - name: End-to-end pass (Electron under Xvfb)
+      - name: End-to-end pass on the packaged app (Xvfb)
         if: ${{ !cancelled() }}
+        env:
+          E2E_APP: release/linux-unpacked/aio-downloader
         run: xvfb-run -a -s "-screen 0 1600x1000x24" npm run test:e2e
+
+      # The two downloads themselves, used the way a user would: no test overrides, started as
+      # the runner's normal user with Chromium's sandbox (Ubuntu 24.04 restricts the user
+      # namespaces it needs; the package installs an AppArmor profile, the AppImage's launcher
+      # turns the sandbox off where it cannot work).
+      - name: The .deb installs, starts from the menu entry's command, removing it keeps the data
+        if: ${{ !cancelled() }}
+        run: |
+          set -euo pipefail
+          deb=$(ls release/aio-downloader_*_amd64.deb)
+          sudo apt-get install -y "./$deb"
+          exe="/opt/AIO Downloader/aio-downloader"
+          test -x "$exe"
+          test "$(readlink -f /usr/bin/aio-downloader)" = "$exe"
+          grep -q '^Exec="/opt/AIO Downloader/aio-downloader" %U$' /usr/share/applications/aio-downloader.desktop
+          test -f /usr/share/icons/hicolor/512x512/apps/aio-downloader.png
+          data="$HOME/.config/AIO Downloader"
+          xvfb-run -a -s "-screen 0 1600x1000x24" node tests/e2e/smoke.mjs "$exe" --sandbox --update deb --data "$data" --shot tests/e2e/screenshots/installed-deb.png
+          sudo apt-get remove -y aio-downloader
+          if [ -e "$exe" ]; then echo "::error::Removing the package left the application behind"; exit 1; fi
+          if [ ! -d "$data" ]; then echo "::error::Removing the package deleted the user data; it must stay"; exit 1; fi
+          rm -rf "$data"
+
+      - name: The AppImage starts without installing
+        if: ${{ !cancelled() }}
+        run: |
+          set -euo pipefail
+          app=$(ls release/AIO-Downloader-*-x86_64.AppImage)
+          chmod +x "$app"
+          xvfb-run -a -s "-screen 0 1600x1000x24" node tests/e2e/smoke.mjs "$PWD/$app" --sandbox --update appimage --data "$HOME/.config/AIO Downloader" --shot tests/e2e/screenshots/appimage.png
+
+      - name: AppImage and .deb
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: AIO-Downloader-linux
+          path: |
+            release/AIO-Downloader-*-x86_64.AppImage
+            release/aio-downloader_*_amd64.deb
+            release/latest-linux.yml
+          if-no-files-found: error
+          retention-days: 30
 
       - name: Keep the screenshots
         if: ${{ !cancelled() }}

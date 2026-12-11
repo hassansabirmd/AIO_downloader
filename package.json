@@ -1,11 +1,12 @@
 {
   "name": "aio-downloader",
   "productName": "AIO Downloader",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "All-in-one download manager: media (yt-dlp/ffmpeg), segmented HTTP, aria2c, cloud upload and scripting plugins.",
   "author": "AIO Downloader contributors",
   "license": "MIT",
   "homepage": "https://github.com/hassansabirmd/AIO_downloader",
+  "desktopName": "aio-downloader.desktop",
   "repository": {
     "type": "git",
     "url": "https://github.com/hassansabirmd/AIO_downloader.git"
@@ -22,6 +23,7 @@
     "test:integration": "vitest run tests/integration",
     "test:e2e": "node tests/e2e/run.mjs",
     "dist": "electron-vite build && electron-builder --win --publish never && node scripts/check-package.mjs && node scripts/make-portable.mjs",
+    "dist:linux": "electron-vite build && electron-builder --linux --publish never && node scripts/check-package.mjs release/linux-unpacked",
     "dist:dir": "electron-vite build && electron-builder --dir --publish never"
   },
   "dependencies": {

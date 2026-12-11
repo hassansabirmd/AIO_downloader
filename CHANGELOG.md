@@ -2,6 +2,31 @@
 
 The section of a version is used as the text of its GitHub release.
 
+## 0.3.0
+
+### New
+
+- **Linux version, built for Ubuntu** (22.04 and later, 64-bit), in two forms:
+  - `aio-downloader_0.3.0_amd64.deb`: install with
+    `sudo apt install ./aio-downloader_0.3.0_amd64.deb`. Adds *AIO Downloader* to the
+    applications menu and the `aio-downloader` command, installs aria2 with it, and keeps
+    Chromium's sandbox on Ubuntu 24.04 through an AppArmor profile.
+  - `AIO-Downloader-0.3.0-x86_64.AppImage`: runs without installing (make it executable,
+    then start it). Needs no libfuse2.
+
+  Both update themselves from *Help → Check for Updates*: the package asks for your
+  password, the AppImage replaces its own file. Settings are kept in
+  `~/.config/AIO Downloader`.
+- On Linux the Binary manager uses a full 7-Zip of the system (`7z`, `7zz`) when there is
+  one, so RAR archives can be extracted (`sudo apt install 7zip 7zip-rar`), and tells which
+  package provides a missing tool.
+
+### Fixed
+
+- *Download update* in the update dialog failed: the app found new versions but could not
+  download them. Updating from 0.1.0 or 0.2.0 therefore needs one manual download from the
+  release page; later updates install from inside the app.
+
 ## 0.2.0
 
 ### New
